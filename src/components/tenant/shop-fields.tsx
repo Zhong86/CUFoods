@@ -1,0 +1,217 @@
+"use client";
+
+import { useState } from "react";
+import clsx from "clsx";
+import type { Fulfillment } from "@/lib/types";
+import { FULFILLMENT_OPTIONS, offeredFulfillments } from "@/lib/scheduling";
+import { SLOT_INTERVALS, slugify, type ShopProfile, type ShopSettings } from "@/lib/tenant-form";
+
+const OFFER_KEY: Record<Fulfillment, "offers_dine_in" | "offers_pickup" | "offers_delivery"> = {
+  dine_in: "offers_dine_in",
+  pickup: "offers_pickup",
+  delivery: "offers_delivery",
+};
+
+export const DEFAULT_SETTINGS: ShopSettings = {
+  open_time: "08:00",
+  close_time: "17:00",
+  slot_interval_minutes: 30,
+  slot_quota: 10,
+  lead_time_minutes: 30,
+  offers_dine_in: false,
+  offers_pickup: true,
+  offers_delivery: false,
+  delivery_fee: 5000,
+};
+
+/** Name, link, cuisine, location, description. Uncontrolled except the auto-filled link. */
+export function ProfileFields({ initial }: { initial?: Partial<ShopProfile> }) {
+  const [name, setName] = useState(initial?.name ?? "");
+  // follow the name until the tenant edits the link themselves
+  const [slug, setSlug] = useState(initial?.slug ?? "");
+  const [slugTouched, setSlugTouched] = useState(Boolean(initial?.slug));
+  const shownSlug = slugTouched ? slug : slugify(name);
+
+  return (
+    <div className="space-y-3">
+      <TextInput
+        label="Shop name"
+        name="name"
+        required
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+        placeholder="e.g. Warung Bu Sri"
+      />
+      <label className="block text-xs text-muted">
+        Shop link
+        <div className="input mt-1 flex items-center gap-0 p-0 text-sm text-ink">
+          <span className="pl-3 whitespace-nowrap text-muted">/tenants/</span>
+          <input
+            name="slug"
+            required
+            value={shownSlug}
+            onChange={(e) => {
+              setSlugTouched(true);
+              setSlug(e.target.value);
+            }}
+            onBlur={() => setSlug(slugify(shownSlug))}
+            className="w-full bg-transparent py-2 pr-3 outline-none"
+          />
+        </div>
+      </label>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <TextInput
+          label="Cuisine"
+          name="cuisine"
+          defaultValue={initial?.cuisine}
+          placeholder="Indonesian, Japanese…"
+        />
+        <TextInput
+          label="Location"
+          name="location"
+          defaultValue={initial?.location ?? ""}
+          placeholder="Food court, stall 4"
+        />
+      </div>
+      <label className="block text-xs text-muted">
+        Description
+        <textarea
+          name="description"
+          rows={2}
+          maxLength={500}
+          defaultValue={initial?.description ?? ""}
+          placeholder="What makes your food special?"
+          className="input mt-1 text-sm text-ink"
+        />
+      </label>
+    </div>
+  );
+}
+
+/**
+ * Order options, hours and cycle. Controlled so the slot preview can react; values are
+ * submitted through hidden inputs because a disabled checkbox wouldn't be posted.
+ */
+export function SettingsFields({
+  value,
+  onChange,
+}: {
+  value: ShopSettings;
+  onChange: (next: ShopSettings) => void;
+}) {
+  const offered = offeredFulfillments(value);
+  const set = <K extends keyof ShopSettings>(key: K, v: ShopSettings[K]) =>
+    onChange({ ...value, [key]: v });
+  const hoursValid = value.open_time < value.close_time;
+
+  return (
+    <div className="space-y-5">
+      {Object.entries(value).map(([k, v]) => (
+        <input key={k} type="hidden" name={k} value={String(v)} />
+      ))}
+
+      <fieldset>
+        <legend className="font-semibold">Order options</legend>
+        <p className="mb-2 text-xs text-muted">Offer at least one.</p>
+        <div className="grid gap-2">
+          {FULFILLMENT_OPTIONS.map(({ value: option, label }) => {
+            const checked = offered.includes(option);
+            const isLast = checked && offered.length === 1;
+            return (
+              <label
+                key={option}
+                className={clsx(
+                  "flex items-center justify-between rounded-xl border px-3 py-2 text-sm",
+                  checked ? "border-brand-500 bg-brand-50" : "border-line",
+                )}
+              >
+                <span>{label}</span>
+                <input
+                  type="checkbox"
+                  className="size-4 accent-brand-500"
+                  checked={checked}
+                  disabled={isLast}
+                  title={isLast ? "At least one option is required" : undefined}
+                  onChange={(e) => set(OFFER_KEY[option], e.target.checked)}
+                />
+              </label>
+            );
+          })}
+        </div>
+      </fieldset>
+
+      <fieldset className="grid grid-cols-2 gap-3">
+        <legend className="col-span-2 mb-2 font-semibold">Opening hours (WIB)</legend>
+        <TextInput
+          label="Opens"
+          type="time"
+          value={value.open_time}
+          onChange={(e) => set("open_time", e.target.value)}
+        />
+        <TextInput
+          label="Closes"
+          type="time"
+          value={value.close_time}
+          onChange={(e) => set("close_time", e.target.value)}
+        />
+        {!hoursValid && (
+          <p className="col-span-2 text-xs text-red-600">Closing time must be after opening.</p>
+        )}
+      </fieldset>
+
+      <fieldset className="grid grid-cols-2 gap-3">
+        <legend className="col-span-2 mb-2 font-semibold">Delivery cycle</legend>
+        <label className="block text-xs text-muted">
+          Every
+          <select
+            value={value.slot_interval_minutes}
+            onChange={(e) => set("slot_interval_minutes", Number(e.target.value))}
+            className="input mt-1 text-sm text-ink"
+          >
+            {SLOT_INTERVALS.map((i) => (
+              <option key={i} value={i}>
+                {i} minutes
+              </option>
+            ))}
+          </select>
+        </label>
+        <TextInput
+          label="Max orders / slot"
+          type="number"
+          min={1}
+          value={value.slot_quota}
+          onChange={(e) => set("slot_quota", Math.max(1, Number(e.target.value)))}
+        />
+        <TextInput
+          label="Min. lead time (min)"
+          type="number"
+          min={0}
+          step={5}
+          value={value.lead_time_minutes}
+          onChange={(e) => set("lead_time_minutes", Math.max(0, Number(e.target.value)))}
+        />
+        <TextInput
+          label="Delivery fee (Rp)"
+          type="number"
+          min={0}
+          step={1000}
+          disabled={!value.offers_delivery}
+          value={value.delivery_fee}
+          onChange={(e) => set("delivery_fee", Math.max(0, Number(e.target.value)))}
+        />
+      </fieldset>
+    </div>
+  );
+}
+
+function TextInput({
+  label,
+  ...input
+}: { label: string } & React.InputHTMLAttributes<HTMLInputElement>) {
+  return (
+    <label className="block text-xs text-muted">
+      {label}
+      <input {...input} className="input mt-1 text-sm text-ink disabled:opacity-50" />
+    </label>
+  );
+}

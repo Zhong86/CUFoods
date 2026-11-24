@@ -1,0 +1,47 @@
+// Server-side reads of tenant data. Callers must sit inside <Suspense> (reads the session).
+import type { Tenant } from "./types";
+import { createClient } from "./supabase/server";
+import { minutesInJakarta } from "./scheduling";
+
+// Postgres returns `time` as "08:00:00"; the app and <input type="time"> use "08:00".
+function normalize(row: Tenant): Tenant {
+  return { ...row, open_time: row.open_time.slice(0, 5), close_time: row.close_time.slice(0, 5) };
+}
+
+export async function getOwnedTenant(ownerId: string): Promise<Tenant | null> {
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("tenants")
+    .select("*")
+    .eq("owner_id", ownerId)
+    .order("created_at")
+    .limit(1)
+    .maybeSingle<Tenant>();
+  return data ? normalize(data) : null;
+}
+
+/** Today's (WIB) order count per slot, keyed by minute-of-day. */
+export async function getTodayBookings(tenantId: string): Promise<Record<number, number>> {
+  const supabase = await createClient();
+  const { data } = await supabase.rpc("slot_bookings", { p_tenant_id: tenantId });
+  const counts: Record<number, number> = {};
+  for (const row of (data ?? []) as { slot_at: string; booked: number }[]) {
+    counts[minutesInJakarta(new Date(row.slot_at))] = row.booked;
+  }
+  return counts;
+}
+
+export interface TenantWithOwner extends Tenant {
+  owner: { full_name: string | null; phone: string | null } | null;
+}
+
+/** All shops, newest first, with the owner's contact details. Admin-only via RLS. */
+export async function getAllTenantsForAdmin(): Promise<TenantWithOwner[]> {
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("tenants")
+    .select("*, owner:profiles(full_name, phone)")
+    .order("created_at", { ascending: false })
+    .returns<TenantWithOwner[]>();
+  return (data ?? []).map((t) => ({ ...t, ...normalize(t) }));
+}
