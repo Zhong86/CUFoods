@@ -1,0 +1,56 @@
+# CU Foods
+Project for Entrepreneur-1. A website to connect food tenants and students. Similar to gofood / grab food, hwoever we are more tailored to these tenants. our features include: 
+* tenant can choose available options: dine in, pickup, delivery (minimal 1)
+* student can choose 1 of the available options from the tenants
+* a scheduling system for the orders. tenants can select their respective cycles (like every 30 minutes, so 14.00, 14.30, the food will ALWAYS arrive at 14.00 or 14.30) and have the maximum order quota per cycle, so if it exceeds it then students cannot choose that time cycle. 
+* the schedule can be booked form that day (when the tenant opens then closes), for ex, its 8.00 am and i want to preorder for the delivery at 12.00. 
+
+## Tech Stack 
+* NEXTJS
+* TypeScript
+* Supabase (SQL)
+* Vercel
+
+## Getting started
+
+```bash
+npm install
+cp .env.example .env.local   # fill in your Supabase URL + anon key
+npm run dev                  # http://localhost:3000
+```
+
+The UI currently runs on mock data (`src/lib/mock-data.ts`), so it works without Supabase.
+
+### Database
+
+The schema lives in `supabase/migrations/`. Apply it with the Supabase CLI (`supabase db push`)
+or paste it into the SQL editor. Key pieces:
+
+| Object | Purpose |
+| --- | --- |
+| `tenants` | opening hours, `slot_interval_minutes` (cycle), `slot_quota`, `lead_time_minutes`, `offers_*` flags (DB check: at least one) |
+| `menu_items` | per-tenant menu, prices in whole Rupiah |
+| `orders` / `order_items` | one order = one slot; items snapshot name + price |
+| `slot_bookings(tenant, date)` | booked count per slot (students can't read others' orders) |
+| `place_order(...)` | **the only way to create an order** — locks the tenant row, checks the option is offered, the slot is today, on-cycle, after the lead time and under quota |
+
+## Project layout
+
+```
+src/
+  app/
+    page.tsx                 Food – tenant list, search, filters
+    tenants/[slug]/page.tsx  Tenant menu + order panel (option, time slot, cart)
+    checkout/page.tsx        Review + place order
+    dashboard/page.tsx       Tenant settings: options, hours, cycle, quota + today's slot load
+    login, signup, catering, info
+  components/                UI (cart-provider holds the cart, one tenant at a time)
+  lib/
+    scheduling.ts            Slot generation / availability (mirrors place_order rules)
+    supabase/                Browser, server and proxy clients (@supabase/ssr)
+    types.ts                 Types matching the DB schema
+  proxy.ts                   Refreshes Supabase auth cookies (Next 16 "middleware")
+supabase/migrations/         SQL schema, RPCs and RLS policies
+```
+
+All times are WIB (Asia/Jakarta). Slots run from `open_time` up to (not including) `close_time`.
