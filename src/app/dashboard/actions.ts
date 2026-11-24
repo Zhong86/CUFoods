@@ -1,7 +1,8 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
+import { CATALOG_TAG } from "@/lib/catalog";
 import type { FormState } from "@/app/auth/actions";
 import { getCurrentUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
@@ -56,6 +57,7 @@ export async function updateShopProfile(_prev: FormState, fd: FormData): Promise
     .eq("owner_id", user.id);
   if (error) return { values, error: error.code === "23505" ? SLUG_TAKEN : error.message };
 
+  updateTag(CATALOG_TAG);
   revalidatePath("/dashboard");
   return { values: { ...values, slug: profile.data.slug }, message: "Shop details saved." };
 }
@@ -72,6 +74,7 @@ export async function updateShopSettings(_prev: FormState, fd: FormData): Promis
     .eq("owner_id", user.id);
   if (error) return { error: error.message };
 
+  updateTag(CATALOG_TAG);
   revalidatePath("/dashboard");
   return { message: "Settings saved." };
 }
@@ -81,5 +84,6 @@ export async function setShopOpen(isActive: boolean) {
   const user = await requireTenantUser();
   const supabase = await createClient();
   await supabase.from("tenants").update({ is_active: isActive }).eq("owner_id", user.id);
+  updateTag(CATALOG_TAG);
   revalidatePath("/dashboard");
 }

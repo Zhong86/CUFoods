@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { ChevronDown, LayoutDashboard, LogOut, ShieldCheck, UserRound } from "lucide-react";
+import { ChevronDown, LayoutDashboard, LogOut, Receipt, ShieldCheck, UserRound } from "lucide-react";
 import { logout } from "@/app/auth/actions";
 import type { Role } from "@/lib/types";
 
@@ -66,6 +66,9 @@ export function UserMenu({ name, email, role }: { name: string; email: string; r
           </div>
           <Link href="/account" role="menuitem" className={`${item} mt-1`}>
             <UserRound className="size-4" /> My account
+          </Link>
+          <Link href="/orders" role="menuitem" className={item}>
+            <Receipt className="size-4" /> My orders
           </Link>
           {role === "tenant" && (
             <Link href="/dashboard" role="menuitem" className={item}>

@@ -1,0 +1,84 @@
+// Public shop and menu data for students. Cached across requests and refreshed with
+// updateTag(CATALOG_TAG) whenever a tenant or admin changes something visible.
+import { cacheLife, cacheTag } from "next/cache";
+import type { MenuItem, Tenant } from "./types";
+import { createPublicClient } from "./supabase/public";
+
+export const CATALOG_TAG = "catalog";
+
+// Postgres `time` comes back as "08:00:00"
+const trimTimes = (t: Tenant): Tenant => ({
+  ...t,
+  open_time: t.open_time.slice(0, 5),
+  close_time: t.close_time.slice(0, 5),
+});
+
+export interface ShopSummary {
+  tenant: Tenant;
+  prices: number[];
+}
+
+type TenantWithItems = Tenant & { menu_items: Pick<MenuItem, "price" | "is_available">[] };
+
+/** Approved, open shops with their available item prices. */
+export async function listShops(): Promise<ShopSummary[]> {
+  "use cache";
+  cacheLife("minutes");
+  cacheTag(CATALOG_TAG);
+
+  const supabase = createPublicClient();
+  if (!supabase) return [];
+  const { data } = await supabase
+    .from("tenants")
+    .select("*, menu_items(price, is_available)")
+    .eq("is_active", true)
+    .eq("is_approved", true)
+    .order("rating", { ascending: false })
+    .returns<TenantWithItems[]>();
+
+  return (data ?? []).map(({ menu_items, ...tenant }) => ({
+    tenant: trimTimes(tenant),
+    prices: menu_items.filter((m) => m.is_available).map((m) => m.price),
+  }));
+}
+
+export async function listShopSlugs(): Promise<string[]> {
+  "use cache";
+  cacheLife("minutes");
+  cacheTag(CATALOG_TAG);
+
+  const supabase = createPublicClient();
+  if (!supabase) return [];
+  const { data } = await supabase
+    .from("tenants")
+    .select("slug")
+    .eq("is_active", true)
+    .eq("is_approved", true);
+  return (data ?? []).map((t) => t.slug as string);
+}
+
+/** One shop and its available menu, or null if it doesn't exist or isn't public. */
+export async function getShop(slug: string): Promise<{ tenant: Tenant; menu: MenuItem[] } | null> {
+  "use cache";
+  cacheLife("minutes");
+  cacheTag(CATALOG_TAG);
+
+  const supabase = createPublicClient();
+  if (!supabase) return null;
+  const { data } = await supabase
+    .from("tenants")
+    .select("*, menu_items(*)")
+    .eq("slug", slug)
+    .eq("is_active", true)
+    .eq("is_approved", true)
+    .maybeSingle<Tenant & { menu_items: MenuItem[] }>();
+  if (!data) return null;
+
+  const { menu_items, ...tenant } = data;
+  return {
+    tenant: trimTimes(tenant),
+    menu: menu_items
+      .filter((m) => m.is_available)
+      .sort((a, b) => a.name.localeCompare(b.name)),
+  };
+}

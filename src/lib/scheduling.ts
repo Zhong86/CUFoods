@@ -87,3 +87,15 @@ export function slotAvailability(
     return { minutes, label: formatSlot(minutes), booked, remaining, status };
   });
 }
+
+/** Today's date in WIB as "YYYY-MM-DD". */
+export function todayInJakarta(date = new Date()): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: TIME_ZONE }).format(date);
+}
+
+/** Today's slot as an ISO timestamp with the WIB offset, e.g. "2026-11-24T12:30:00+07:00". */
+export function slotToIso(minutes: number, date = new Date()): string {
+  const hh = String(Math.floor(minutes / 60)).padStart(2, "0");
+  const mm = String(minutes % 60).padStart(2, "0");
+  return `${todayInJakarta(date)}T${hh}:${mm}:00+07:00`;
+}

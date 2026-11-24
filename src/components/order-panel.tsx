@@ -12,6 +12,7 @@ import {
 } from "@/lib/scheduling";
 import { formatPrice } from "@/lib/format";
 import { useNowMinutes } from "@/lib/use-now";
+import { useSlotBookings } from "@/lib/use-slot-bookings";
 import { useCart } from "./cart-provider";
 
 const ICONS: Record<Fulfillment, typeof Bike> = {
@@ -20,14 +21,9 @@ const ICONS: Record<Fulfillment, typeof Bike> = {
   dine_in: UtensilsCrossed,
 };
 
-export function OrderPanel({
-  tenant,
-  bookings,
-}: {
-  tenant: Tenant;
-  bookings: Record<number, number>;
-}) {
+export function OrderPanel({ tenant }: { tenant: Tenant }) {
   const cart = useCart();
+  const { bookings, loaded } = useSlotBookings(tenant.id);
   const isThisTenant = cart.tenant?.id === tenant.id;
   const offered = offeredFulfillments(tenant);
   const fulfillment =
@@ -74,6 +70,7 @@ export function OrderPanel({
         <SlotPicker
           tenant={tenant}
           bookings={bookings}
+          loaded={loaded}
           selected={slot}
           onSelect={(m) => cart.setSlot(tenant, m)}
         />
@@ -153,17 +150,19 @@ export function OrderPanel({
 function SlotPicker({
   tenant,
   bookings,
+  loaded,
   selected,
   onSelect,
 }: {
   tenant: Tenant;
   bookings: Record<number, number>;
+  loaded: boolean;
   selected: number | null;
   onSelect: (minutes: number | null) => void;
 }) {
   const now = useNowMinutes();
 
-  if (now === null) {
+  if (now === null || !loaded) {
     return <div className="mt-4 h-24 animate-pulse rounded-xl bg-brand-50" />;
   }
 

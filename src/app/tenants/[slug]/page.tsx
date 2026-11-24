@@ -5,11 +5,13 @@ import { FoodImage } from "@/components/food-image";
 import { MenuItemCard } from "@/components/menu-item-card";
 import { OrderPanel } from "@/components/order-panel";
 import { StarRating } from "@/components/star-rating";
-import { getMenu, getTenant, mockBookings, tenants } from "@/lib/mock-data";
+import { getShop, listShopSlugs } from "@/lib/catalog";
 import { priceRange } from "@/lib/format";
 
-export function generateStaticParams() {
-  return tenants.map((t) => ({ slug: t.slug }));
+export async function generateStaticParams() {
+  const slugs = await listShopSlugs();
+  // Cache Components needs at least one param at build time; unknown slugs 404 below.
+  return slugs.length ? slugs.map((slug) => ({ slug })) : [{ slug: "__placeholder__" }];
 }
 
 export default function TenantPage({ params }: PageProps<"/tenants/[slug]">) {
@@ -31,10 +33,9 @@ function TenantSkeleton() {
 
 async function TenantContent({ params }: Pick<PageProps<"/tenants/[slug]">, "params">) {
   const { slug } = await params;
-  const tenant = getTenant(slug);
-  if (!tenant) notFound();
-
-  const menu = getMenu(tenant.id);
+  const shop = await getShop(slug);
+  if (!shop) notFound();
+  const { tenant, menu } = shop;
 
   return (
     <div className="grid gap-6 lg:grid-cols-[1fr_340px]">
@@ -64,6 +65,11 @@ async function TenantContent({ params }: Pick<PageProps<"/tenants/[slug]">, "par
 
         {tenant.description && <p className="text-muted">{tenant.description}</p>}
 
+        {menu.length === 0 && (
+          <p className="card p-6 text-center text-sm text-muted">
+            This shop hasn&apos;t added any dishes yet.
+          </p>
+        )}
         <div className="grid gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-3">
           {menu.map((item) => (
             <MenuItemCard key={item.id} tenant={tenant} item={item} />
@@ -72,7 +78,7 @@ async function TenantContent({ params }: Pick<PageProps<"/tenants/[slug]">, "par
       </div>
 
       <aside className="lg:sticky lg:top-20 lg:self-start">
-        <OrderPanel tenant={tenant} bookings={mockBookings(tenant)} />
+        <OrderPanel tenant={tenant} />
       </aside>
     </div>
   );

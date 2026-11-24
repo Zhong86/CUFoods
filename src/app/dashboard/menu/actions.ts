@@ -1,7 +1,8 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
+import { CATALOG_TAG } from "@/lib/catalog";
 import type { FormState } from "@/app/auth/actions";
 import { getCurrentUser } from "@/lib/auth";
 import { parseMenuItem } from "@/lib/menu-form";
@@ -58,6 +59,7 @@ export async function saveMenuItem(_prev: FormState, fd: FormData): Promise<Form
     if (error) return { values, error: error.message };
   }
 
+  updateTag(CATALOG_TAG);
   revalidatePath("/dashboard/menu");
   return { message: id ? "Item updated." : "Item added." };
 }
@@ -70,6 +72,7 @@ export async function setItemAvailable(itemId: string, available: boolean) {
     .update({ is_available: available })
     .eq("id", itemId)
     .eq("tenant_id", tenant.id);
+  updateTag(CATALOG_TAG);
   revalidatePath("/dashboard/menu");
 }
 
@@ -94,6 +97,7 @@ export async function deleteMenuItem(itemId: string): Promise<{ error?: string }
     };
   }
   await removeImage(deleted?.image_url ?? null);
+  updateTag(CATALOG_TAG);
   revalidatePath("/dashboard/menu");
   return {};
 }

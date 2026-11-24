@@ -26,11 +26,11 @@ export function TenantBrowser({ tenants }: { tenants: TenantSummary[] }) {
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
     const max = Number(maxPrice) || Infinity;
-    const avg = (p: number[]) => p.reduce((a, b) => a + b, 0) / p.length;
+    const avg = (p: number[]) => (p.length ? p.reduce((a, b) => a + b, 0) / p.length : Infinity);
     return tenants
       .filter(({ tenant, prices }) => {
         if (option && !offeredFulfillments(tenant).includes(option)) return false;
-        if (Math.min(...prices) > max) return false;
+        if (prices.length && Math.min(...prices) > max) return false;
         return (
           !q ||
           tenant.name.toLowerCase().includes(q) ||
@@ -40,7 +40,7 @@ export function TenantBrowser({ tenants }: { tenants: TenantSummary[] }) {
       .sort((a, b) => {
         if (sort === "rating") return b.tenant.rating - a.tenant.rating;
         if (sort === "name") return a.tenant.name.localeCompare(b.tenant.name);
-        const diff = avg(a.prices) - avg(b.prices);
+        const diff = avg(a.prices) - avg(b.prices) || 0; // both empty: Infinity - Infinity
         return sort === "price_asc" ? diff : -diff;
       });
   }, [tenants, query, maxPrice, option, sort]);

@@ -1,40 +1,51 @@
 import Link from "next/link";
-import { Clock } from "lucide-react";
+import { Clock, Store } from "lucide-react";
 import { FoodImage } from "@/components/food-image";
 import { StarRating } from "@/components/star-rating";
 import { TenantBrowser } from "@/components/tenant-browser";
-import { getMenu, tenants } from "@/lib/mock-data";
+import { listShops } from "@/lib/catalog";
 import { priceRange } from "@/lib/format";
 
-export default function HomePage() {
-  const summaries = tenants.map((tenant) => ({
-    tenant,
-    prices: getMenu(tenant.id).map((m) => m.price),
-  }));
-  const featured = summaries[0];
-  const featuredMenu = getMenu(featured.tenant.id).slice(0, 3);
+export default async function HomePage() {
+  const shops = await listShops();
+  const featured = shops[0];
 
   return (
     <div className="space-y-6">
-      <Link
-        href={`/tenants/${featured.tenant.slug}`}
-        className="card grid overflow-hidden md:grid-cols-[2fr_1fr]"
-      >
-        <div className="grid h-40 grid-cols-3 sm:h-56">
-          {featuredMenu.map((m) => (
-            <FoodImage key={m.id} src={m.image_url} name={m.name} emojiClassName="text-6xl" />
-          ))}
+      {featured ? (
+        <Link
+          href={`/tenants/${featured.tenant.slug}`}
+          className="card grid overflow-hidden md:grid-cols-[2fr_1fr]"
+        >
+          <FoodImage
+            src={featured.tenant.image_url}
+            name={featured.tenant.name}
+            className="h-40 w-full sm:h-56"
+            emojiClassName="text-7xl"
+          />
+          <div className="flex flex-col justify-center gap-1 p-5">
+            <span className="text-xs font-semibold tracking-wide text-brand-600 uppercase">
+              Featured tenant
+            </span>
+            <h1 className="text-2xl font-bold">{featured.tenant.name}</h1>
+            <p className="text-muted">{featured.tenant.cuisine}</p>
+            <p className="font-medium text-brand-600">{priceRange(featured.prices)}</p>
+            <StarRating rating={featured.tenant.rating} count={featured.tenant.review_count} />
+          </div>
+        </Link>
+      ) : (
+        <div className="card flex flex-col items-center gap-2 p-10 text-center">
+          <Store className="size-10 text-brand-500" />
+          <h1 className="font-display text-2xl">No shops are open yet</h1>
+          <p className="max-w-sm text-sm text-muted">
+            Campus tenants are getting set up. Run a food stall?{" "}
+            <Link href="/signup" className="text-brand-600 hover:underline">
+              Sign up as a tenant
+            </Link>
+            .
+          </p>
         </div>
-        <div className="flex flex-col justify-center gap-1 p-5">
-          <span className="text-xs font-semibold tracking-wide text-brand-600 uppercase">
-            Featured tenant
-          </span>
-          <h1 className="text-2xl font-bold">{featured.tenant.name}</h1>
-          <p className="text-muted">{featured.tenant.cuisine}</p>
-          <p className="font-medium text-brand-600">{priceRange(featured.prices)}</p>
-          <StarRating rating={featured.tenant.rating} count={featured.tenant.review_count} />
-        </div>
-      </Link>
+      )}
 
       <div className="flex items-center gap-3 rounded-2xl bg-ink px-4 py-3 text-sm text-white">
         <Clock className="size-5 shrink-0 text-brand-300" />
@@ -44,7 +55,7 @@ export default function HomePage() {
         </p>
       </div>
 
-      <TenantBrowser tenants={summaries} />
+      {shops.length > 0 && <TenantBrowser tenants={shops} />}
     </div>
   );
 }

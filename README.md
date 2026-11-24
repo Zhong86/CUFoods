@@ -53,14 +53,18 @@ or paste it into the SQL editor. Key pieces:
 ```
 src/
   app/
-    page.tsx                 Food – tenant list, search, filters
-    tenants/[slug]/page.tsx  Tenant menu + order panel (option, time slot, cart)
-    checkout/page.tsx        Review + place order
-    dashboard/page.tsx       Tenant settings: options, hours, cycle, quota + today's slot load
-    login, signup, catering, info
+    page.tsx                 Food – approved, open shops (cached, refreshed on changes)
+    tenants/[slug]/page.tsx  Shop menu + order panel (option, live slot availability, cart)
+    checkout/                Review + place order (calls place_order)
+    orders/                  Student: my orders, live status, cancel while pending
+    dashboard/               Tenant: overview/settings, orders (live), menu, first-time setup
+    admin/                   Admin: approve or revoke shops
+    login, signup, account, forgot-password, auth/confirm
   components/                UI (cart-provider holds the cart, one tenant at a time)
   lib/
     scheduling.ts            Slot generation / availability (mirrors place_order rules)
+    catalog.ts               Cached public shop + menu reads
+    auth.ts, tenants.ts, orders.ts   Server-side reads for the signed-in user
     supabase/                Browser, server and proxy clients (@supabase/ssr)
     types.ts                 Types matching the DB schema
   proxy.ts                   Refreshes Supabase auth cookies (Next 16 "middleware")

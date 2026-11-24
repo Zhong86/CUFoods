@@ -1,7 +1,8 @@
 "use client";
 
-import { createContext, useContext, useMemo, useState, type ReactNode } from "react";
+import { createContext, useContext, useMemo, useSyncExternalStore, type ReactNode } from "react";
 import type { Fulfillment, MenuItem, Tenant } from "@/lib/types";
+import { todayInJakarta } from "@/lib/scheduling";
 
 export interface CartLine {
   item: MenuItem;
@@ -17,6 +18,8 @@ interface CartState {
 }
 
 interface CartContextValue extends CartState {
+  /** false until the saved cart has been read from localStorage */
+  ready: boolean;
   itemCount: number;
   subtotal: number;
   deliveryFee: number;
@@ -32,8 +35,59 @@ const EMPTY: CartState = { tenant: null, lines: [], fulfillment: null, slotMinut
 
 const CartContext = createContext<CartContextValue | null>(null);
 
+const STORAGE_KEY = "cufoods:cart";
+
+// Slots are same-day only, so a slot saved on an earlier day is dropped.
+function loadCart(): CartState {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return EMPTY;
+    const { day, ...cart } = JSON.parse(raw) as CartState & { day: string };
+    return day === todayInJakarta() ? cart : { ...cart, slotMinutes: null };
+  } catch {
+    return EMPTY;
+  }
+}
+
+// localStorage-backed store, shared by every component and kept in sync across tabs.
+let cached: CartState | null = null;
+const listeners = new Set<() => void>();
+
+function readCart(): CartState {
+  cached ??= loadCart();
+  return cached;
+}
+
+function setState(update: (prev: CartState) => CartState) {
+  cached = update(readCart());
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...cached, day: todayInJakarta() }));
+  } catch {
+    // storage full or blocked: the cart still works for this visit
+  }
+  listeners.forEach((notify) => notify());
+}
+
+function subscribe(notify: () => void) {
+  const onStorage = (e: StorageEvent) => {
+    if (e.key !== STORAGE_KEY) return;
+    cached = loadCart();
+    notify();
+  };
+  listeners.add(notify);
+  window.addEventListener("storage", onStorage);
+  return () => {
+    listeners.delete(notify);
+    window.removeEventListener("storage", onStorage);
+  };
+}
+
+const noSubscribe = () => () => {};
+
 export function CartProvider({ children }: { children: ReactNode }) {
-  const [state, setState] = useState<CartState>(EMPTY);
+  // The server (and hydration) render an empty cart; the saved cart appears right after.
+  const state = useSyncExternalStore(subscribe, readCart, () => EMPTY);
+  const ready = useSyncExternalStore(noSubscribe, () => true, () => false);
 
   const value = useMemo<CartContextValue>(() => {
     const forTenant = (prev: CartState, tenant: Tenant): CartState =>
@@ -45,6 +99,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
     return {
       ...state,
+      ready,
       itemCount: state.lines.reduce((n, l) => n + l.quantity, 0),
       subtotal,
       deliveryFee,
@@ -69,9 +124,9 @@ export function CartProvider({ children }: { children: ReactNode }) {
         setState((prev) => ({ ...forTenant(prev, tenant), fulfillment })),
       setSlot: (tenant, slotMinutes) =>
         setState((prev) => ({ ...forTenant(prev, tenant), slotMinutes })),
-      clear: () => setState(EMPTY),
+      clear: () => setState(() => EMPTY),
     };
-  }, [state]);
+  }, [state, ready]);
 
   return <CartContext value={value}>{children}</CartContext>;
 }
