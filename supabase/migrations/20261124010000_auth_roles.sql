@@ -108,6 +108,7 @@ declare
   v_item jsonb;
   v_menu public.menu_items%rowtype;
   v_qty integer;
+  v_offered boolean;
 begin
   if auth.uid() is null then
     raise exception 'Not authenticated';
@@ -122,11 +123,13 @@ begin
     raise exception 'Tenant not found';
   end if;
 
-  if not case p_fulfillment
+  -- computed separately: PL/pgSQL ends an IF condition at the first THEN, even inside CASE
+  v_offered := case p_fulfillment
     when 'dine_in' then v_tenant.offers_dine_in
     when 'pickup' then v_tenant.offers_pickup
     when 'delivery' then v_tenant.offers_delivery
-  end then
+  end;
+  if not v_offered then
     raise exception 'This tenant does not offer %', p_fulfillment;
   end if;
 
