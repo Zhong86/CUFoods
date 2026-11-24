@@ -1,0 +1,99 @@
+"use server";
+
+import { redirect } from "next/navigation";
+import { revalidatePath } from "next/cache";
+import type { FormState } from "@/app/auth/actions";
+import { getCurrentUser } from "@/lib/auth";
+import { parseMenuItem } from "@/lib/menu-form";
+import { MENU_BUCKET, storagePathFromUrl } from "@/lib/storage";
+import { createClient } from "@/lib/supabase/server";
+import { getOwnedTenant } from "@/lib/tenants";
+
+async function requireShop() {
+  const user = await getCurrentUser();
+  if (!user) redirect("/login?next=/dashboard/menu");
+  if (user.role !== "tenant") redirect("/account");
+  const tenant = await getOwnedTenant(user.id);
+  if (!tenant) redirect("/dashboard/setup");
+  return tenant;
+}
+
+async function removeImage(url: string | null) {
+  const path = storagePathFromUrl(url);
+  if (!path) return;
+  const supabase = await createClient();
+  // best effort: a leftover file is harmless
+  await supabase.storage.from(MENU_BUCKET).remove([path]);
+}
+
+export async function saveMenuItem(_prev: FormState, fd: FormData): Promise<FormState> {
+  const tenant = await requireShop();
+  const values = Object.fromEntries([...fd.entries()].map(([k, v]) => [k, String(v)]));
+  const parsed = parseMenuItem(fd, tenant.id);
+  if (!parsed.ok) return { values, error: parsed.error };
+
+  const supabase = await createClient();
+  const id = String(fd.get("id") ?? "");
+
+  if (id) {
+    const { data: existing } = await supabase
+      .from("menu_items")
+      .select("image_url")
+      .eq("id", id)
+      .eq("tenant_id", tenant.id)
+      .maybeSingle();
+    if (!existing) return { values, error: "This item no longer exists." };
+
+    const { error } = await supabase
+      .from("menu_items")
+      .update(parsed.data)
+      .eq("id", id)
+      .eq("tenant_id", tenant.id);
+    if (error) return { values, error: error.message };
+    if (existing.image_url !== parsed.data.image_url) await removeImage(existing.image_url);
+  } else {
+    const { error } = await supabase
+      .from("menu_items")
+      .insert({ ...parsed.data, tenant_id: tenant.id });
+    if (error) return { values, error: error.message };
+  }
+
+  revalidatePath("/dashboard/menu");
+  return { message: id ? "Item updated." : "Item added." };
+}
+
+export async function setItemAvailable(itemId: string, available: boolean) {
+  const tenant = await requireShop();
+  const supabase = await createClient();
+  await supabase
+    .from("menu_items")
+    .update({ is_available: available })
+    .eq("id", itemId)
+    .eq("tenant_id", tenant.id);
+  revalidatePath("/dashboard/menu");
+}
+
+export async function deleteMenuItem(itemId: string): Promise<{ error?: string }> {
+  const tenant = await requireShop();
+  const supabase = await createClient();
+  const { data: deleted, error } = await supabase
+    .from("menu_items")
+    .delete()
+    .eq("id", itemId)
+    .eq("tenant_id", tenant.id)
+    .select("image_url")
+    .maybeSingle();
+
+  if (error) {
+    // order_items keeps a reference to items that were ordered before
+    return {
+      error:
+        error.code === "23503"
+          ? "This item has past orders, so it can't be deleted. Hide it instead."
+          : error.message,
+    };
+  }
+  await removeImage(deleted?.image_url ?? null);
+  revalidatePath("/dashboard/menu");
+  return {};
+}

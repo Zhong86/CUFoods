@@ -1,0 +1,100 @@
+"use client";
+
+import { useRef, useState } from "react";
+import { ImagePlus, Loader2, X } from "lucide-react";
+import { createClient } from "@/lib/supabase/client";
+import { resizeImage } from "@/lib/resize-image";
+import { MENU_BUCKET } from "@/lib/storage";
+import { FoodImage } from "../food-image";
+
+const MAX_INPUT_BYTES = 15 * 1024 * 1024;
+
+/**
+ * Uploads straight from the browser to the tenant's storage folder (RLS allows only
+ * the owner), then submits the public URL with the form as `image_url`.
+ */
+export function ImageUpload({
+  tenantId,
+  name,
+  initialUrl,
+}: {
+  tenantId: string;
+  name: string;
+  initialUrl: string | null;
+}) {
+  const [url, setUrl] = useState(initialUrl);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const input = useRef<HTMLInputElement>(null);
+
+  async function upload(file: File) {
+    setError(null);
+    if (!file.type.startsWith("image/")) return setError("Choose an image file.");
+    if (file.size > MAX_INPUT_BYTES) return setError("That photo is too large (max 15 MB).");
+
+    setBusy(true);
+    try {
+      const blob = await resizeImage(file);
+      const ext = blob.type === "image/webp" ? "webp" : "jpg";
+      const path = `${tenantId}/${crypto.randomUUID()}.${ext}`;
+      const supabase = createClient();
+      const { error: uploadError } = await supabase.storage
+        .from(MENU_BUCKET)
+        .upload(path, blob, { contentType: blob.type, cacheControl: "31536000" });
+      if (uploadError) throw uploadError;
+      setUrl(supabase.storage.from(MENU_BUCKET).getPublicUrl(path).data.publicUrl);
+    } catch {
+      setError("Upload failed. Try again.");
+    } finally {
+      setBusy(false);
+      if (input.current) input.current.value = "";
+    }
+  }
+
+  return (
+    <div>
+      <input type="hidden" name="image_url" value={url ?? ""} />
+      <div className="relative">
+        <button
+          type="button"
+          onClick={() => input.current?.click()}
+          disabled={busy}
+          className="group relative block aspect-[4/3] w-full overflow-hidden rounded-xl border border-dashed border-brand-300"
+        >
+          <FoodImage src={url} name={name || "photo"} className="size-full" />
+          <span className="absolute inset-0 flex flex-col items-center justify-center gap-1 bg-black/0 text-sm font-medium text-white opacity-0 transition group-hover:bg-black/40 group-hover:opacity-100">
+            <ImagePlus className="size-6" />
+            {url ? "Change photo" : "Add photo"}
+          </span>
+          {busy && (
+            <span className="absolute inset-0 grid place-items-center bg-white/70">
+              <Loader2 className="size-6 animate-spin text-brand-600" />
+            </span>
+          )}
+        </button>
+        {url && !busy && (
+          <button
+            type="button"
+            aria-label="Remove photo"
+            onClick={() => setUrl(null)}
+            className="absolute top-2 right-2 grid size-7 place-items-center rounded-full bg-white/90 shadow hover:bg-white"
+          >
+            <X className="size-4" />
+          </button>
+        )}
+      </div>
+      <input
+        ref={input}
+        type="file"
+        accept="image/jpeg,image/png,image/webp"
+        className="sr-only"
+        onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])}
+      />
+      {error ? (
+        <p className="mt-1 text-xs text-red-600">{error}</p>
+      ) : (
+        <p className="mt-1 text-xs text-muted">Tap to upload. We resize it for you.</p>
+      )}
+    </div>
+  );
+}

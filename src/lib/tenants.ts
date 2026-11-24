@@ -1,5 +1,5 @@
 // Server-side reads of tenant data. Callers must sit inside <Suspense> (reads the session).
-import type { Tenant } from "./types";
+import type { MenuItem, Tenant } from "./types";
 import { createClient } from "./supabase/server";
 import { minutesInJakarta } from "./scheduling";
 
@@ -44,4 +44,16 @@ export async function getAllTenantsForAdmin(): Promise<TenantWithOwner[]> {
     .order("created_at", { ascending: false })
     .returns<TenantWithOwner[]>();
   return (data ?? []).map((t) => ({ ...t, ...normalize(t) }));
+}
+
+/** A tenant's full menu, including hidden items (RLS limits this to visible shops or the owner). */
+export async function getMenuItems(tenantId: string): Promise<MenuItem[]> {
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("menu_items")
+    .select("*")
+    .eq("tenant_id", tenantId)
+    .order("created_at")
+    .returns<MenuItem[]>();
+  return data ?? [];
 }
