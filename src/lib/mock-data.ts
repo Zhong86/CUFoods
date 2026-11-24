@@ -14,6 +14,7 @@ const base = {
   lead_time_minutes: 30,
   delivery_fee: 5000,
   is_active: true,
+  is_approved: true,
 } satisfies Partial<Tenant>;
 
 export const tenants: Tenant[] = [

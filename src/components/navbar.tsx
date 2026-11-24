@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import clsx from "clsx";
@@ -11,10 +12,10 @@ const LINKS = [
   { href: "/", label: "Food" },
   { href: "/catering", label: "Catering" },
   { href: "/info", label: "Info" },
-  { href: "/dashboard", label: "Tenant" },
 ];
 
-export function Navbar() {
+// `account` is a server-rendered slot (login buttons or the user menu).
+export function Navbar({ account }: { account: ReactNode }) {
   const pathname = usePathname();
   const { itemCount } = useCart();
 
@@ -45,7 +46,7 @@ export function Navbar() {
         <Link
           href="/checkout"
           aria-label="Cart"
-          className="relative grid size-9 place-items-center rounded-full hover:bg-brand-50"
+          className="relative grid size-9 shrink-0 place-items-center rounded-full hover:bg-brand-50"
         >
           <ShoppingBag className="size-5" />
           {itemCount > 0 && (
@@ -54,15 +55,7 @@ export function Navbar() {
             </span>
           )}
         </Link>
-        <Link href="/login" className="hidden text-sm hover:text-brand-600 sm:block">
-          Login
-        </Link>
-        <Link
-          href="/signup"
-          className="hidden rounded-lg bg-brand-500 px-3 py-1.5 text-sm font-semibold text-white hover:bg-brand-600 sm:block"
-        >
-          Sign Up
-        </Link>
+        {account}
       </div>
     </header>
   );

@@ -1,14 +1,11 @@
+import Image from "next/image";
 import Link from "next/link";
 
 export function Logo() {
   return (
-    <Link href="/" className="flex items-center gap-2 text-xl font-bold tracking-tight">
-      <span className="grid size-9 place-items-center rounded-xl bg-ink text-lg text-white">
-        CU
-      </span>
-      <span className="hidden sm:inline">
-        <span className="text-brand-500">CU</span> Foods
-      </span>
+    <Link href="/" className="flex items-center gap-2">
+      <Image src="/logo-mark.png" alt="CU Foods" width={40} height={40} priority />
+      <span className="hidden font-display text-2xl text-ink sm:inline">CU Foods</span>
     </Link>
   );
 }

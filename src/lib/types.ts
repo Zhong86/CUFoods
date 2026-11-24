@@ -1,6 +1,6 @@
 // Mirrors the tables in supabase/migrations. Prices are whole Rupiah (integers).
 
-export type Role = "student" | "tenant";
+export type Role = "student" | "tenant" | "admin";
 
 export type Fulfillment = "dine_in" | "pickup" | "delivery";
 
@@ -11,6 +11,13 @@ export type OrderStatus =
   | "ready"
   | "completed"
   | "cancelled";
+
+export interface Profile {
+  id: string;
+  role: Role;
+  full_name: string | null;
+  phone: string | null;
+}
 
 export interface Tenant {
   id: string;
@@ -34,6 +41,7 @@ export interface Tenant {
   offers_delivery: boolean;
   delivery_fee: number;
   is_active: boolean;
+  is_approved: boolean;
 }
 
 export interface MenuItem {

@@ -21,6 +21,20 @@ npm run dev                  # http://localhost:3000
 
 The UI currently runs on mock data (`src/lib/mock-data.ts`), so it works without Supabase.
 
+### Supabase setup (one time)
+
+1. Create a project at [supabase.com](https://supabase.com) (region: Singapore is closest).
+2. **Project Settings → API**: copy the Project URL and the `anon` public key into `.env.local`.
+3. **SQL Editor**: run each file in `supabase/migrations/` **in filename order**, one at a time.
+4. **Authentication → URL Configuration**:
+   - Site URL: `http://localhost:3000` (later: your Vercel URL)
+   - Redirect URLs: add `http://localhost:3000/**` (and `https://*.ngrok-free.dev/**` when sharing via ngrok)
+5. Make yourself an admin after signing up:
+   `update public.profiles set role = 'admin' where id = (select id from auth.users where email = 'you@example.com');`
+
+Accounts: anyone can sign up as a student; tenant sign-ups get a shop that stays hidden
+until an admin approves it. Roles can't be changed by users themselves.
+
 ### Database
 
 The schema lives in `supabase/migrations/`. Apply it with the Supabase CLI (`supabase db push`)
