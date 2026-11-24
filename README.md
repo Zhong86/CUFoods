@@ -32,6 +32,20 @@ The UI currently runs on mock data (`src/lib/mock-data.ts`), so it works without
 5. Make yourself an admin after signing up:
    `update public.profiles set role = 'admin' where id = (select id from auth.users where email = 'you@example.com');`
 
+### Test data (development only)
+
+`supabase/seed.sql` creates test accounts (admin, 5 tenants, 2 students), five shops
+(one waiting for approval), menus, and today's orders around the current time.
+Paste it into the SQL Editor after the migrations; re-running it resets that data.
+The accounts and their shared password are listed at the top of the file.
+**Never run it on the production project.**
+
+### Checking the database locally
+
+`npm run test:db` applies all migrations and the seed to a throwaway Postgres in Docker
+and runs `supabase/tests/smoke.sql` (permissions, order rules, quotas). It doesn't touch
+your Supabase project. Run it after changing any migration.
+
 Accounts: anyone can sign up as a student; tenant sign-ups get a shop that stays hidden
 until an admin approves it. Roles can't be changed by users themselves.
 
