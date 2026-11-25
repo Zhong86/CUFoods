@@ -19,6 +19,7 @@ export function OrderActions({ orderId, status }: { orderId: string; status: Ord
   }
 
   if (!next && !TENANT_CAN_CANCEL.includes(status)) return null;
+  const canMarkUnclaimed = status === "ready";
 
   return (
     <div className="flex flex-wrap items-center justify-end gap-2">
@@ -30,6 +31,16 @@ export function OrderActions({ orderId, status }: { orderId: string; status: Ord
           className="rounded-lg px-2 py-1.5 text-sm text-red-600 hover:bg-red-50 disabled:opacity-50"
         >
           Batalkan
+        </button>
+      )}
+      {canMarkUnclaimed && (
+        <button
+          type="button"
+          disabled={pending}
+          onClick={() => confirm("Tandai pesanan ini tidak diambil?") && update("unclaimed")}
+          className="rounded-lg px-2 py-1.5 text-sm text-muted hover:bg-zinc-100 disabled:opacity-50"
+        >
+          Tidak diambil
         </button>
       )}
       {next && (

@@ -9,7 +9,7 @@ import { OrderActions } from "@/components/tenant/order-actions";
 import { shopStatus } from "@/components/tenant/shop-status";
 import { requireRole } from "@/lib/auth";
 import { formatPrice } from "@/lib/format";
-import { isActive } from "@/lib/order-status";
+import { acceptDeadline, countsAsIncome, isActive } from "@/lib/order-status";
 import { getShopOrdersToday, type ShopOrder } from "@/lib/orders";
 import { formatSlot, minutesInJakarta } from "@/lib/scheduling";
 import { getOwnedTenant } from "@/lib/tenants";
@@ -53,9 +53,9 @@ async function Dashboard({ searchParams }: Pick<PageProps<"/dashboard">, "search
 
   const count = (status: ShopOrder["status"]) => orders.filter((o) => o.status === status).length;
   const sum = (list: ShopOrder[]) => list.reduce((total, o) => total + o.total, 0);
-  const counted = orders.filter((o) => o.status !== "cancelled");
+  const counted = orders.filter(countsAsIncome);
   const income = sum(counted);
-  const earned = sum(orders.filter((o) => o.status === "completed"));
+  const earned = sum(counted.filter((o) => !isActive(o.status)));
   const status = shopStatus(tenant);
   const live = tenant.is_approved && tenant.is_active;
 
@@ -170,7 +170,10 @@ function ShopOrderCard({ order, showTime }: { order: ShopOrder; showTime?: boole
   return (
     <article className={clsx("card space-y-3 p-4", !isActive(order.status) && "opacity-60")}>
       <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
+        <span className="rounded-lg bg-ink px-2 py-1 text-lg leading-none font-bold text-white tabular-nums">
+          #{order.order_no}
+        </span>
+        <div className="min-w-0 flex-1">
           <p className="truncate font-semibold">{order.student?.full_name ?? "Mahasiswa"}</p>
           <p className="inline-flex items-center gap-1 text-sm text-muted">
             <Icon className="size-4" /> {label}
@@ -179,6 +182,15 @@ function ShopOrderCard({ order, showTime }: { order: ShopOrder; showTime?: boole
         </div>
         <OrderStatusBadge status={order.status} />
       </div>
+
+      {order.status === "pending" && (
+        <p className="rounded-lg bg-amber-50 px-2 py-1 text-xs text-amber-900">
+          Terima sebelum {timeFormat.format(acceptDeadline(order))}, atau pesanan batal otomatis.
+        </p>
+      )}
+      {order.cancel_reason === "not_accepted" && (
+        <p className="text-xs text-muted">Batal otomatis: tidak diterima tepat waktu.</p>
+      )}
 
       <ul className="text-sm">
         {order.order_items.map((item) => (

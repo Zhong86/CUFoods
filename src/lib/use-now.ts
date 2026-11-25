@@ -1,7 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { minutesInJakarta } from "./scheduling";
+import { minutesInJakarta, weekdayInJakarta } from "./scheduling";
 
 function subscribe(onChange: () => void) {
   const id = setInterval(onChange, 30_000);
@@ -16,6 +16,15 @@ export function useNowMinutes(): number | null {
   return useSyncExternalStore(
     subscribe,
     () => minutesInJakarta(new Date()),
+    () => null,
+  );
+}
+
+/** Today's weekday in WIB (0 = Sunday), or null during SSR. */
+export function useWeekday(): number | null {
+  return useSyncExternalStore(
+    subscribe,
+    () => weekdayInJakarta(new Date()),
     () => null,
   );
 }

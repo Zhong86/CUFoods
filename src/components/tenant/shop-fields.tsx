@@ -3,7 +3,7 @@
 import { useState } from "react";
 import clsx from "clsx";
 import type { Fulfillment } from "@/lib/types";
-import { FULFILLMENT_OPTIONS, offeredFulfillments } from "@/lib/scheduling";
+import { FULFILLMENT_OPTIONS, WEEKDAYS, offeredFulfillments } from "@/lib/scheduling";
 import { SLOT_INTERVALS, slugify, type ShopProfile, type ShopSettings } from "@/lib/tenant-form";
 import { LocationPicker } from "../map";
 
@@ -23,6 +23,7 @@ export const DEFAULT_SETTINGS: ShopSettings = {
   offers_pickup: true,
   offers_delivery: false,
   delivery_fee: 5000,
+  closed_weekdays: [0],
 };
 
 /** Name, link, cuisine, map location, description. Uncontrolled except the auto-filled link. */
@@ -186,6 +187,42 @@ export function SettingsFields({
         {!hoursValid && (
           <p className="col-span-2 text-xs text-red-600">Jam tutup harus setelah jam buka.</p>
         )}
+      </fieldset>
+
+      <fieldset>
+        <legend className="font-semibold">Hari libur</legend>
+        <p className="mb-2 text-xs text-muted">Tidak ada pesanan di hari libur. Ketuk untuk memilih.</p>
+        <div className="flex flex-wrap gap-1.5">
+          {WEEKDAYS.map((day, i) => {
+            const closed = value.closed_weekdays.includes(i);
+            const lastOpen = !closed && value.closed_weekdays.length === 6;
+            return (
+              <button
+                key={day}
+                type="button"
+                aria-pressed={closed}
+                disabled={lastOpen}
+                title={lastOpen ? "Toko harus buka minimal satu hari" : undefined}
+                onClick={() =>
+                  set(
+                    "closed_weekdays",
+                    closed
+                      ? value.closed_weekdays.filter((d) => d !== i)
+                      : [...value.closed_weekdays, i].sort(),
+                  )
+                }
+                className={clsx(
+                  "rounded-full border px-3 py-1 text-sm",
+                  closed
+                    ? "border-red-300 bg-red-50 text-red-700"
+                    : "border-line hover:border-brand-500 disabled:opacity-40",
+                )}
+              >
+                {day}
+              </button>
+            );
+          })}
+        </div>
       </fieldset>
 
       <fieldset className="grid grid-cols-2 gap-3">

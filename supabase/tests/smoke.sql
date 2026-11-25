@@ -204,4 +204,52 @@ set role authenticated;
 select pg_temp.check('student now sees 5 shops', (select count(*) from public.tenants) = 5);
 reset role;
 
+\echo '-- order handling'
+select pg_temp.check('daily order numbers are 1..n per shop, no gaps or repeats',
+  (select count(*) = max(order_no) and count(distinct order_no) = count(*)
+   from public.orders
+   where tenant_id = 'd0000000-0000-4000-8000-000000000001'
+     and order_date = (now() at time zone 'Asia/Jakarta')::date));
+
+-- auto-cancel: one pending order 10 min before its slot (placed 10 min ago), one far ahead
+insert into public.orders (student_id, tenant_id, fulfillment, slot_at, status, created_at)
+values
+  ('c0000000-0000-4000-8000-000000000002', 'd0000000-0000-4000-8000-000000000001', 'pickup',
+   now() + interval '10 minutes', 'pending', now() - interval '10 minutes'),
+  ('c0000000-0000-4000-8000-000000000002', 'd0000000-0000-4000-8000-000000000001', 'pickup',
+   now() + interval '3 hours', 'pending', now() - interval '10 minutes');
+select count(*) from (select public.expire_unaccepted_orders()) x \g /dev/null
+select pg_temp.check('pending order not accepted 15 min before its slot is auto-cancelled',
+  exists (select 1 from public.orders where slot_at < now() + interval '11 minutes' and slot_at > now()
+          and status = 'cancelled' and cancel_reason = 'not_accepted'));
+select pg_temp.check('pending order further ahead is left alone',
+  exists (select 1 from public.orders where slot_at > now() + interval '2 hours' and status = 'pending'));
+
+select pg_temp.act_as('bistro@cufoods.test');
+set role authenticated;
+select pg_temp.fails_with('"unclaimed" only after "ready"',
+  $$select public.set_order_status((select id from public.orders where status = 'pending' limit 1), 'unclaimed')$$,
+  'can''t change');
+create temp table to_unclaim as select id from public.orders where status = 'ready' limit 1;
+grant select on to_unclaim to authenticated;
+select count(*) from (select public.set_order_status(id, 'unclaimed') from to_unclaim) x \g /dev/null
+select pg_temp.check('a ready order can be marked unclaimed',
+  (select status = 'unclaimed' from public.orders where id = (select id from to_unclaim)));
+-- close the shop on today's weekday
+update public.tenants set closed_weekdays = array[extract(dow from now() at time zone 'Asia/Jakarta')::smallint]
+where slug = 'local-bites-bistro';
+reset role;
+
+select pg_temp.act_as('sari@cufoods.test');
+set role authenticated;
+select pg_temp.fails_with('no orders on a closing day',
+  format($$select public.place_order('d0000000-0000-4000-8000-000000000001', 'pickup', %L, %L)$$,
+    (select slot from empty_slot),
+    jsonb_build_array(jsonb_build_object('menu_item_id', (select id from public.menu_items where name = 'Iced Lemon Tea'), 'quantity', 1))),
+  'closed today');
+reset role;
+select pg_temp.fails_with('a shop can''t be closed every day of the week',
+  $$update public.tenants set closed_weekdays = '{0,1,2,3,4,5,6}' where slug = 'local-bites-bistro'$$,
+  'tenants_closed_weekdays_valid');
+
 \echo 'all checks passed'

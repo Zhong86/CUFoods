@@ -7,6 +7,7 @@ import clsx from "clsx";
 import type { Fulfillment, Tenant } from "@/lib/types";
 import { FULFILLMENT_OPTIONS, offeredFulfillments } from "@/lib/scheduling";
 import { priceRange } from "@/lib/format";
+import { useWeekday } from "@/lib/use-now";
 import { FoodImage } from "./food-image";
 import { StarRating } from "./star-rating";
 
@@ -22,6 +23,7 @@ export function TenantBrowser({ tenants }: { tenants: TenantSummary[] }) {
   const [maxPrice, setMaxPrice] = useState("");
   const [option, setOption] = useState<Fulfillment | null>(null);
   const [sort, setSort] = useState<Sort>("rating");
+  const today = useWeekday();
 
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -110,6 +112,11 @@ export function TenantBrowser({ tenants }: { tenants: TenantSummary[] }) {
             <FoodImage src={tenant.image_url} name={tenant.name} className="aspect-[4/3] w-full" />
             <div className="p-3">
               <h3 className="font-semibold group-hover:text-brand-600">{tenant.name}</h3>
+              {today !== null && tenant.closed_weekdays.includes(today) && (
+                <span className="mt-0.5 inline-block rounded bg-red-50 px-1.5 py-0.5 text-[10px] font-semibold text-red-700">
+                  Libur hari ini
+                </span>
+              )}
               <p className="text-xs text-muted">{tenant.cuisine}</p>
               <p className="mt-1 text-sm font-medium text-brand-600">{priceRange(prices)}</p>
               <div className="mt-1 flex items-center justify-between">

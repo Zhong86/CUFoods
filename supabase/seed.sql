@@ -99,6 +99,11 @@ insert into public.tenants (
    'Nasi, mie and soto like at home.', 'Food Court, stall 5', 0, 0,
    '08:00', '17:00', 30, 15, 30, true, true, true, 4000, true, false);
 
+-- test shops open every day (the default closes on Sunday) so testing works any day;
+-- Pasta Villa keeps Sunday closed to show the closing-day badge
+update public.tenants set closed_weekdays = '{}'
+where id <> 'd0000000-0000-4000-8000-000000000002' and owner_id in (select id from seed_users);
+
 -- map pins around Universitas Ciputra Surabaya
 update public.tenants t set latitude = v.lat, longitude = v.lng,
   address = 'Universitas Ciputra, CitraLand CBD Boulevard, Surabaya, Jawa Timur'

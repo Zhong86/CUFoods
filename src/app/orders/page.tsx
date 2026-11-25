@@ -8,7 +8,7 @@ import { LiveOrders } from "@/components/live-orders";
 import { OrderStatusBadge } from "@/components/order-status-badge";
 import { requireUser } from "@/lib/auth";
 import { formatPrice } from "@/lib/format";
-import { PROGRESS, isActive } from "@/lib/order-status";
+import { PROGRESS, acceptDeadline, isActive } from "@/lib/order-status";
 import { getMyOrders, type StudentOrder } from "@/lib/orders";
 import { FULFILLMENT_OPTIONS, TIME_ZONE, minutesInJakarta, formatSlot, todayInJakarta } from "@/lib/scheduling";
 
@@ -115,11 +115,28 @@ function OrderCard({
             <p className="font-semibold">Toko</p>
           )}
           <p className="text-sm text-muted">
-            {option} · {when}
+            <b className="text-ink">#{order.order_no}</b> · {option} · {when}
           </p>
         </div>
         <OrderStatusBadge status={order.status} />
       </div>
+
+      {order.status === "pending" && (
+        <p className="text-xs text-muted">
+          Menunggu tenant menerima. Jika belum diterima pukul{" "}
+          {timeFormat.format(acceptDeadline(order))}, pesanan batal otomatis.
+        </p>
+      )}
+      {order.cancel_reason === "not_accepted" && (
+        <p className="rounded-lg bg-red-50 p-2 text-xs text-red-700">
+          Dibatalkan otomatis karena tenant tidak menerima pesanan tepat waktu.
+        </p>
+      )}
+      {order.status === "unclaimed" && (
+        <p className="rounded-lg bg-zinc-100 p-2 text-xs text-zinc-700">
+          Tenant menandai pesanan ini tidak diambil.
+        </p>
+      )}
 
       {isActive(order.status) && (
         <ol className="flex gap-1" aria-label="Progres pesanan">

@@ -22,6 +22,7 @@ const LINKS: Record<Role | "guest", { href: string; label: string; exact?: boole
   tenant: [
     { href: "/dashboard", label: "Dasbor", exact: true },
     { href: "/dashboard/menu", label: "Menu" },
+    { href: "/dashboard/history", label: "Riwayat" },
     { href: "/dashboard/settings", label: "Pengaturan" },
   ],
   admin: [

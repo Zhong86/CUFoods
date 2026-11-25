@@ -121,3 +121,21 @@ export function slotToIso(minutes: number, date = new Date()): string {
   const mm = String(minutes % 60).padStart(2, "0");
   return `${todayInJakarta(date)}T${hh}:${mm}:00+07:00`;
 }
+
+/** Indonesian weekday names, 0 = Sunday … 6 = Saturday (same numbering as the DB). */
+export const WEEKDAYS = ["Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"];
+
+/** Day of the week in WIB for the given instant, 0 = Sunday. */
+export function weekdayInJakarta(date = new Date()): number {
+  const name = new Intl.DateTimeFormat("en-US", { timeZone: TIME_ZONE, weekday: "short" }).format(date);
+  return ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].indexOf(name);
+}
+
+/** The next day (from `weekday`, inclusive) the shop is open, or null if it never is. */
+export function nextOpenWeekday(closed: number[], weekday: number): number | null {
+  for (let i = 0; i < 7; i++) {
+    const day = (weekday + i) % 7;
+    if (!closed.includes(day)) return day;
+  }
+  return null;
+}

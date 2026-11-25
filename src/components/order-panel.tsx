@@ -8,11 +8,13 @@ import {
   FULFILLMENT_OPTIONS,
   formatSlot,
   offeredFulfillments,
+  nextOpenWeekday,
   slotAvailability,
+  WEEKDAYS,
   type SlotQuotas,
 } from "@/lib/scheduling";
 import { formatPrice } from "@/lib/format";
-import { useNowMinutes } from "@/lib/use-now";
+import { useNowMinutes, useWeekday } from "@/lib/use-now";
 import { useSlotBookings } from "@/lib/use-slot-bookings";
 import { useCart } from "./cart-provider";
 
@@ -165,9 +167,20 @@ function SlotPicker({
   onSelect: (minutes: number | null) => void;
 }) {
   const now = useNowMinutes();
+  const today = useWeekday();
 
-  if (now === null || !loaded) {
+  if (now === null || today === null || !loaded) {
     return <div className="mt-4 h-24 animate-pulse rounded-xl bg-brand-50" />;
+  }
+
+  if (tenant.closed_weekdays.includes(today)) {
+    const reopens = nextOpenWeekday(tenant.closed_weekdays, today);
+    return (
+      <p className="mt-4 rounded-xl bg-red-50 p-3 text-sm text-red-800">
+        {tenant.name} libur hari ini ({WEEKDAYS[today]}).
+        {reopens !== null && ` Buka lagi hari ${WEEKDAYS[reopens]} pukul ${tenant.open_time.replace(":", ".")}.`}
+      </p>
+    );
   }
 
   const slots = slotAvailability(tenant, now, bookings, quotas).filter((s) => s.status !== "past");

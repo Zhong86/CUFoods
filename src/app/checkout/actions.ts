@@ -30,6 +30,7 @@ const FRIENDLIER: Record<string, string> = {
   "Order is empty": "Keranjangmu kosong.",
   "Invalid quantity": "Jumlah pesanan tidak valid.",
   "This tenant does not accept QRIS": "Toko ini belum menerima QRIS. Pilih bayar tunai.",
+  "This tenant is closed today": "Toko ini libur hari ini.",
 };
 
 function translate(message: string) {

@@ -12,7 +12,9 @@ export type OrderStatus =
   | "preparing"
   | "ready"
   | "completed"
-  | "cancelled";
+  | "cancelled"
+  /** was ready, but nobody picked it up */
+  | "unclaimed";
 
 export interface Profile {
   id: string;
@@ -49,6 +51,8 @@ export interface Tenant {
   is_approved: boolean;
   /** static QRIS image the shop accepts payment with, if any */
   qris_image_url: string | null;
+  /** weekly closing days, 0 = Sunday … 6 = Saturday */
+  closed_weekdays: number[];
 }
 
 export interface MenuItem {
@@ -76,6 +80,11 @@ export interface Order {
   payment_method: PaymentMethod;
   /** when the student said they paid by QRIS (not verified) */
   paid_at: string | null;
+  /** number shown at the counter; restarts at 1 every day per shop */
+  order_no: number;
+  order_date: string;
+  /** set when the system cancelled it: "not_accepted" */
+  cancel_reason: string | null;
   created_at: string;
 }
 

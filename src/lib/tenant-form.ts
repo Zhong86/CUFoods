@@ -23,6 +23,7 @@ export type ShopSettings = Pick<
   | "offers_pickup"
   | "offers_delivery"
   | "delivery_fee"
+  | "closed_weekdays"
 >;
 
 export function slugify(name: string): string {
@@ -98,6 +99,16 @@ export function parseShopSettings(fd: FormData): Result<ShopSettings> {
     offers_pickup: bool(fd, "offers_pickup"),
     offers_delivery: bool(fd, "offers_delivery"),
     delivery_fee: int(fd, "delivery_fee") || 0,
+    // hidden input holds "0,6"
+    closed_weekdays: [
+      ...new Set(
+        text(fd, "closed_weekdays")
+          .split(",")
+          .filter(Boolean)
+          .map(Number)
+          .filter((d) => Number.isInteger(d) && d >= 0 && d <= 6),
+      ),
+    ].sort(),
   };
 
   const timeOk = (t: string) => /^\d{2}:\d{2}$/.test(t);
@@ -120,6 +131,9 @@ export function parseShopSettings(fd: FormData): Result<ShopSettings> {
     return { ok: false, error: "Pilih minimal satu pilihan pesanan." };
   }
   if (data.delivery_fee < 0) return { ok: false, error: "Ongkos antar tidak boleh negatif." };
+  if (data.closed_weekdays.length >= 7) {
+    return { ok: false, error: "Toko harus buka minimal satu hari dalam seminggu." };
+  }
 
   return { ok: true, data };
 }
@@ -134,6 +148,7 @@ const SETTINGS_KEYS = [
   "offers_pickup",
   "offers_delivery",
   "delivery_fee",
+  "closed_weekdays",
 ] as const satisfies readonly (keyof ShopSettings)[];
 
 export function pickSettings(tenant: ShopSettings): ShopSettings {
