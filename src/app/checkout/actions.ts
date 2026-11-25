@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import type { Fulfillment } from "@/lib/types";
+import type { Fulfillment, PaymentMethod } from "@/lib/types";
 import { getCurrentUser } from "@/lib/auth";
 import { slotToIso } from "@/lib/scheduling";
 import { createClient } from "@/lib/supabase/server";
@@ -13,6 +13,7 @@ export interface PlaceOrderInput {
   items: { menuItemId: string; quantity: number }[];
   deliveryAddress: string;
   notes: string;
+  paymentMethod: PaymentMethod;
 }
 
 const FULFILLMENTS: Fulfillment[] = ["dine_in", "pickup", "delivery"];
@@ -28,6 +29,7 @@ const FRIENDLIER: Record<string, string> = {
   "Invalid time slot": "Jam yang dipilih tidak valid. Silakan pilih ulang.",
   "Order is empty": "Keranjangmu kosong.",
   "Invalid quantity": "Jumlah pesanan tidak valid.",
+  "This tenant does not accept QRIS": "Toko ini belum menerima QRIS. Pilih bayar tunai.",
 };
 
 function translate(message: string) {
@@ -54,6 +56,7 @@ export async function placeOrder(
   if (
     !validItems ||
     !FULFILLMENTS.includes(input.fulfillment) ||
+    !["cash", "qris"].includes(input.paymentMethod) ||
     !Number.isInteger(input.slotMinutes) ||
     input.slotMinutes < 0 ||
     input.slotMinutes >= 24 * 60
@@ -69,6 +72,7 @@ export async function placeOrder(
     p_items: input.items.map((i) => ({ menu_item_id: i.menuItemId, quantity: i.quantity })),
     p_delivery_address: input.deliveryAddress.trim().slice(0, 200) || null,
     p_notes: input.notes.trim().slice(0, 300) || null,
+    p_payment_method: input.paymentMethod,
   });
   if (error) return { error: translate(error.message) };
 

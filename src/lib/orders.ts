@@ -5,7 +5,7 @@ import { todayInJakarta } from "./scheduling";
 
 export interface StudentOrder extends Order {
   order_items: OrderItem[];
-  tenant: Pick<Tenant, "name" | "slug"> | null;
+  tenant: Pick<Tenant, "name" | "slug" | "qris_image_url"> | null;
 }
 
 export interface ShopOrder extends Order {
@@ -17,7 +17,7 @@ export async function getMyOrders(studentId: string): Promise<StudentOrder[]> {
   const supabase = await createClient();
   const { data } = await supabase
     .from("orders")
-    .select("*, order_items(*), tenant:tenants(name, slug)")
+    .select("*, order_items(*), tenant:tenants(name, slug, qris_image_url)")
     .eq("student_id", studentId)
     .order("created_at", { ascending: false })
     .limit(50)

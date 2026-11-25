@@ -3,15 +3,17 @@
 import { useActionState, useState } from "react";
 import { createShop } from "@/app/dashboard/actions";
 import { profileFromValues, type ShopSettings } from "@/lib/tenant-form";
+import { useSubmitWithoutReset } from "@/lib/use-submit-without-reset";
 import { FormAlert, SubmitButton } from "../auth/form-ui";
 import { DEFAULT_SETTINGS, ProfileFields, SettingsFields } from "./shop-fields";
 
 export function ShopSetupForm() {
   const [state, action, pending] = useActionState(createShop, {});
   const [settings, setSettings] = useState<ShopSettings>(DEFAULT_SETTINGS);
+  const submit = useSubmitWithoutReset(action);
 
   return (
-    <form action={action} className="grid gap-6 lg:grid-cols-2">
+    <form onSubmit={submit} className="grid gap-6 lg:grid-cols-2">
       <section className="card space-y-3 p-5">
         <h2 className="font-semibold">1. Tentang tokomu</h2>
         <ProfileFields

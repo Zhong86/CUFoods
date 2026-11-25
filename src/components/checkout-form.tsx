@@ -3,6 +3,9 @@
 import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import clsx from "clsx";
+import { Banknote, QrCode } from "lucide-react";
+import type { PaymentMethod } from "@/lib/types";
 import { useCart } from "@/components/cart-provider";
 import { placeOrder } from "@/app/checkout/actions";
 import { FULFILLMENT_OPTIONS, formatSlot } from "@/lib/scheduling";
@@ -15,6 +18,7 @@ export function CheckoutForm({ loggedIn, hasPhone }: { loggedIn: boolean; hasPho
   const now = useNowMinutes();
   const [address, setAddress] = useState("");
   const [notes, setNotes] = useState("");
+  const [chosenPayment, setPayment] = useState<PaymentMethod | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
@@ -36,6 +40,9 @@ export function CheckoutForm({ loggedIn, hasPhone }: { loggedIn: boolean; hasPho
     cart.slotMinutes !== null &&
     now !== null &&
     cart.slotMinutes < now + tenant.lead_time_minutes;
+  const acceptsQris = Boolean(tenant.qris_image_url);
+  // QRIS by default when the shop has it
+  const payment: PaymentMethod = acceptsQris ? (chosenPayment ?? "qris") : "cash";
   const needsAddress = cart.fulfillment === "delivery";
   const canPlace =
     loggedIn &&
@@ -54,19 +61,21 @@ export function CheckoutForm({ loggedIn, hasPhone }: { loggedIn: boolean; hasPho
         items: cart.lines.map((l) => ({ menuItemId: l.item.id, quantity: l.quantity })),
         deliveryAddress: address,
         notes,
+        paymentMethod: payment,
       });
       if (result.error || !result.orderId) {
         setError(result.error ?? "Terjadi kesalahan. Silakan coba lagi.");
         return;
       }
       cart.clear();
-      router.push(`/orders?placed=${result.orderId}`);
+      // QRIS orders open the payment popup straight away
+      router.push(`/orders?placed=${result.orderId}${payment === "qris" ? "&pay=1" : ""}`);
     });
   }
 
   return (
     <div className="mx-auto max-w-xl space-y-4">
-      <h1 className="font-display text-3xl">Pembayaran</h1>
+      <h1 className="font-display text-3xl">Konfirmasi pesanan</h1>
 
       <section className="card space-y-2 p-4 text-sm">
         <Row label="Tenant" value={tenant.name} />
@@ -104,7 +113,29 @@ export function CheckoutForm({ loggedIn, hasPhone }: { loggedIn: boolean; hasPho
           {cart.deliveryFee > 0 && <Row label="Ongkos antar" value={formatPrice(cart.deliveryFee)} />}
           <Row label="Total" value={formatPrice(cart.total)} bold />
         </div>
-        <p className="mt-2 text-xs text-muted">Bayar langsung ke tenant saat menerima makanan.</p>
+      </section>
+
+      <section className="card space-y-2 p-4">
+        <h2 className="text-sm font-semibold">Pembayaran</h2>
+        <PaymentOption
+          checked={payment === "qris"}
+          disabled={!acceptsQris}
+          onSelect={() => setPayment("qris")}
+          Icon={QrCode}
+          title="QRIS"
+          body={
+            acceptsQris
+              ? "Scan QR toko setelah memesan, lalu simpan bukti bayarmu."
+              : "Toko ini belum menyediakan QRIS."
+          }
+        />
+        <PaymentOption
+          checked={payment === "cash"}
+          onSelect={() => setPayment("cash")}
+          Icon={Banknote}
+          title="Tunai"
+          body="Bayar langsung ke tenant saat menerima makanan."
+        />
       </section>
 
       <section className="card space-y-3 p-4">
@@ -170,6 +201,46 @@ export function CheckoutForm({ loggedIn, hasPhone }: { loggedIn: boolean; hasPho
         </Link>
       )}
     </div>
+  );
+}
+
+function PaymentOption({
+  checked,
+  disabled,
+  onSelect,
+  Icon,
+  title,
+  body,
+}: {
+  checked: boolean;
+  disabled?: boolean;
+  onSelect: () => void;
+  Icon: typeof QrCode;
+  title: string;
+  body: string;
+}) {
+  return (
+    <label
+      className={clsx(
+        "flex cursor-pointer items-start gap-3 rounded-xl border p-3 text-sm",
+        checked ? "border-brand-500 bg-brand-50" : "border-line",
+        disabled && "cursor-not-allowed opacity-50",
+      )}
+    >
+      <input
+        type="radio"
+        name="payment"
+        checked={checked}
+        disabled={disabled}
+        onChange={onSelect}
+        className="mt-1 accent-brand-500"
+      />
+      <Icon className="mt-0.5 size-4 shrink-0 text-brand-600" />
+      <span>
+        <span className="block font-medium">{title}</span>
+        <span className="text-xs text-muted">{body}</span>
+      </span>
+    </label>
   );
 }
 

@@ -1,14 +1,27 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { CheckCircle2, Clock, PauseCircle } from "lucide-react";
-import { setShopOpen } from "./actions";
-import { TenantSettings } from "@/components/tenant-settings";
-import { ShopProfileForm } from "@/components/tenant/shop-profile-form";
+import clsx from "clsx";
+import { Bike, Footprints, MessageCircle, UtensilsCrossed, Wallet } from "lucide-react";
+import { LiveOrders } from "@/components/live-orders";
+import { OrderStatusBadge } from "@/components/order-status-badge";
+import { OrderActions } from "@/components/tenant/order-actions";
+import { shopStatus } from "@/components/tenant/shop-status";
 import { requireRole } from "@/lib/auth";
-import { getOwnedTenant, getTodayBookings } from "@/lib/tenants";
-import type { Tenant } from "@/lib/types";
+import { formatPrice } from "@/lib/format";
+import { isActive } from "@/lib/order-status";
+import { getShopOrdersToday, type ShopOrder } from "@/lib/orders";
+import { formatSlot, minutesInJakarta } from "@/lib/scheduling";
+import { getOwnedTenant } from "@/lib/tenants";
+import type { Fulfillment } from "@/lib/types";
 
+const OPTION: Record<Fulfillment, { label: string; Icon: typeof Bike }> = {
+  pickup: { label: "Ambil sendiri", Icon: Footprints },
+  delivery: { label: "Diantar", Icon: Bike },
+  dine_in: { label: "Makan di tempat", Icon: UtensilsCrossed },
+};
+
+// The tenant's home: today's orders. Shop settings live at /dashboard/settings.
 export default function DashboardPage({ searchParams }: PageProps<"/dashboard">) {
   return (
     <Suspense fallback={<div className="card h-96 animate-pulse" />}>
@@ -34,84 +47,203 @@ async function Dashboard({ searchParams }: Pick<PageProps<"/dashboard">, "search
   const tenant = await getOwnedTenant(user.id);
   if (!tenant) redirect("/dashboard/setup");
 
-  const [bookings, { created }] = await Promise.all([getTodayBookings(tenant.id), searchParams]);
+  const [orders, { created }] = await Promise.all([getShopOrdersToday(tenant.id), searchParams]);
+  const open = orders.filter((o) => isActive(o.status));
+  const done = orders.filter((o) => !isActive(o.status));
+
+  const count = (status: ShopOrder["status"]) => orders.filter((o) => o.status === status).length;
+  const sum = (list: ShopOrder[]) => list.reduce((total, o) => total + o.total, 0);
+  const counted = orders.filter((o) => o.status !== "cancelled");
+  const income = sum(counted);
+  const earned = sum(orders.filter((o) => o.status === "completed"));
+  const status = shopStatus(tenant);
+  const live = tenant.is_approved && tenant.is_active;
 
   return (
     <div className="space-y-6">
-      <header className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <p className="text-sm text-muted">Dasbor tenant</p>
-          <h1 className="font-display text-3xl">{tenant.name}</h1>
-        </div>
-      </header>
-
       {created && (
         <p role="status" className="rounded-lg bg-green-50 p-3 text-sm text-green-800">
           Tokomu sudah dibuat. Selanjutnya admin akan meninjaunya sebelum tampil untuk mahasiswa.
         </p>
       )}
 
-      <ShopStatus tenant={tenant} />
+      {/* only worth a notice when students can't order right now */}
+      {!live && (
+        <Link
+          href="/dashboard/settings"
+          className={`flex items-center gap-3 rounded-2xl p-4 hover:opacity-90 ${status.tone}`}
+        >
+          <status.Icon className="size-6 shrink-0" />
+          <span className="min-w-0 flex-1">
+            <span className="block font-semibold">{status.title}</span>
+            <span className="text-sm opacity-80">{status.body}</span>
+          </span>
+          <span className="text-sm font-semibold whitespace-nowrap underline">Pengaturan</span>
+        </Link>
+      )}
 
-      <TenantSettings initial={tenant} bookings={bookings} />
+      <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-brand-500 to-brand-700 p-5 text-white shadow-lg sm:p-7">
+        <Wallet className="absolute -right-4 -bottom-6 size-40 opacity-10" aria-hidden />
+        <div className="relative flex flex-wrap items-end justify-between gap-5">
+          <div>
+            <p className="text-sm font-medium text-white/80">Pendapatan hari ini · {tenant.name}</p>
+            <p className="mt-1 text-4xl font-bold tracking-tight tabular-nums sm:text-5xl">
+              {formatPrice(income)}
+            </p>
+            <p className="mt-2 text-sm text-white/85">
+              {formatPrice(earned)} dari pesanan selesai · {formatPrice(income - earned)} masih
+              berjalan
+            </p>
+          </div>
+          <dl className="grid grid-cols-3 gap-2 text-center">
+            <Stat label="Pesanan" value={counted.length} />
+            <Stat label="Belum selesai" value={open.length} />
+            <Stat label="Selesai" value={count("completed")} />
+          </dl>
+        </div>
+      </section>
 
-      <div className="max-w-2xl">
-        <ShopProfileForm
-          initial={{
-            name: tenant.name,
-            slug: tenant.slug,
-            cuisine: tenant.cuisine,
-            location: tenant.location,
-            description: tenant.description,
-            address: tenant.address,
-            latitude: tenant.latitude,
-            longitude: tenant.longitude,
-          }}
-        />
-      </div>
+      <section className="space-y-4">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h1 className="font-display text-3xl">Belum selesai</h1>
+            <p className="text-sm text-muted">
+              {count("pending")} menunggu · {count("confirmed") + count("preparing")} diproses ·{" "}
+              {count("ready")} siap diambil/diantar
+            </p>
+          </div>
+          <LiveOrders filter={`tenant_id=eq.${tenant.id}`} />
+        </div>
+
+        {open.length === 0 ? (
+          <p className="card p-8 text-center text-muted">
+            {orders.length === 0 ? "Belum ada pesanan hari ini." : "Semua pesanan sudah selesai. 🎉"}
+          </p>
+        ) : (
+          groupBySlot(open).map(([minutes, slotOrders]) => (
+            <div key={minutes} className="space-y-2">
+              <h2 className="flex items-baseline gap-2">
+                <span className="text-lg font-semibold tabular-nums">{formatSlot(minutes)}</span>
+                <span className="text-sm text-muted">{slotOrders.length} pesanan</span>
+              </h2>
+              <div className="grid gap-3 md:grid-cols-2">
+                {slotOrders.map((order) => (
+                  <ShopOrderCard key={order.id} order={order} />
+                ))}
+              </div>
+            </div>
+          ))
+        )}
+      </section>
+
+      {done.length > 0 && (
+        <section className="space-y-3">
+          <h2 className="font-display text-2xl">
+            Selesai <span className="text-base text-muted">({done.length})</span>
+          </h2>
+          <div className="grid gap-3 md:grid-cols-2">
+            {/* latest slot first: the most recently finished on top */}
+            {[...done].reverse().map((order) => (
+              <ShopOrderCard key={order.id} order={order} showTime />
+            ))}
+          </div>
+        </section>
+      )}
     </div>
   );
 }
 
-function ShopStatus({ tenant }: { tenant: Tenant }) {
-  const status = !tenant.is_approved
-    ? {
-        Icon: Clock,
-        tone: "bg-amber-50 text-amber-900",
-        title: "Menunggu persetujuan",
-        body: "Admin perlu menyetujui tokomu sebelum mahasiswa bisa melihatnya. Sambil menunggu, kamu bisa menyiapkan semuanya.",
-      }
-    : tenant.is_active
-      ? {
-          Icon: CheckCircle2,
-          tone: "bg-green-50 text-green-900",
-          title: "Buka, menerima pesanan",
-          body: "Mahasiswa bisa melihat tokomu dan memesan slot.",
-        }
-      : {
-          Icon: PauseCircle,
-          tone: "bg-zinc-100 text-zinc-800",
-          title: "Tutup",
-          body: "Tokomu disembunyikan dan tidak menerima pesanan.",
-        };
+// group by slot so the kitchen sees what is due together (orders arrive sorted by slot)
+function groupBySlot(orders: ShopOrder[]): [number, ShopOrder[]][] {
+  const bySlot = new Map<number, ShopOrder[]>();
+  for (const order of orders) {
+    const minutes = minutesInJakarta(new Date(order.slot_at));
+    bySlot.set(minutes, [...(bySlot.get(minutes) ?? []), order]);
+  }
+  return [...bySlot.entries()];
+}
+
+function ShopOrderCard({ order, showTime }: { order: ShopOrder; showTime?: boolean }) {
+  const { label, Icon } = OPTION[order.fulfillment];
+  const phone = order.student?.phone?.replace(/\D/g, "").replace(/^0/, "62");
 
   return (
-    <section className={`flex flex-wrap items-center gap-3 rounded-2xl p-4 ${status.tone}`}>
-      <status.Icon className="size-6 shrink-0" />
-      <div className="min-w-0 flex-1">
-        <p className="font-semibold">{status.title}</p>
-        <p className="text-sm opacity-80">{status.body}</p>
+    <article className={clsx("card space-y-3 p-4", !isActive(order.status) && "opacity-60")}>
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <p className="truncate font-semibold">{order.student?.full_name ?? "Mahasiswa"}</p>
+          <p className="inline-flex items-center gap-1 text-sm text-muted">
+            <Icon className="size-4" /> {label}
+            {showTime && <> · {formatSlot(minutesInJakarta(new Date(order.slot_at)))}</>}
+          </p>
+        </div>
+        <OrderStatusBadge status={order.status} />
       </div>
-      {tenant.is_approved && (
-        <form action={setShopOpen.bind(null, !tenant.is_active)}>
-          <button
-            type="submit"
-            className="rounded-lg bg-white px-3 py-1.5 text-sm font-semibold shadow-sm hover:bg-zinc-50"
-          >
-            {tenant.is_active ? "Tutup toko" : "Buka toko"}
-          </button>
-        </form>
+
+      <ul className="text-sm">
+        {order.order_items.map((item) => (
+          <li key={item.menu_item_id} className="flex justify-between gap-2">
+            <span>
+              <b>{item.quantity}×</b> {item.name}
+            </span>
+            <span className="tabular-nums text-muted">{formatPrice(item.unit_price * item.quantity)}</span>
+          </li>
+        ))}
+      </ul>
+
+      {(order.delivery_address || order.notes) && (
+        <div className="rounded-lg bg-surface p-2 text-sm">
+          {order.delivery_address && <p>📍 {order.delivery_address}</p>}
+          {order.notes && <p>📝 {order.notes}</p>}
+        </div>
       )}
-    </section>
+
+      <div className="flex items-center justify-between gap-2 border-t border-line pt-3">
+        <div className="text-sm">
+          <p className="font-semibold">{formatPrice(order.total)}</p>
+          <PaymentBadge order={order} />
+          {phone && (
+            <a
+              href={`https://wa.me/${phone}`}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1 text-xs text-green-700 hover:underline"
+            >
+              <MessageCircle className="size-3.5" /> WhatsApp
+            </a>
+          )}
+        </div>
+        <OrderActions orderId={order.id} status={order.status} />
+      </div>
+    </article>
+  );
+}
+
+const timeFormat = new Intl.DateTimeFormat("id-ID", {
+  timeZone: "Asia/Jakarta",
+  hour: "2-digit",
+  minute: "2-digit",
+});
+
+// "sudah bayar" is the student's own claim: the tenant checks their proof at handover
+function PaymentBadge({ order }: { order: ShopOrder }) {
+  if (order.payment_method === "cash") {
+    return <p className="text-xs text-muted">💵 Tunai</p>;
+  }
+  return order.paid_at ? (
+    <p className="text-xs text-green-700">
+      ✅ QRIS · sudah bayar {timeFormat.format(new Date(order.paid_at))} · cek bukti
+    </p>
+  ) : (
+    <p className="text-xs text-amber-700">⏳ QRIS · belum bayar</p>
+  );
+}
+
+function Stat({ label, value }: { label: string; value: number }) {
+  return (
+    <div className="flex min-w-16 flex-col-reverse rounded-xl bg-white/15 px-3 py-2 backdrop-blur-sm">
+      <dt className="text-[11px] text-white/80">{label}</dt>
+      <dd className="text-2xl font-bold tabular-nums">{value}</dd>
+    </div>
   );
 }

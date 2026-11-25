@@ -58,18 +58,24 @@ export function dailySlots(
   return slots;
 }
 
+/** Per-slot quota overrides, keyed by minute-of-day (the slot_quotas table). */
+export type SlotQuotas = Record<number, number>;
+
 export interface SlotAvailability {
   minutes: number;
   label: string;
+  quota: number;
+  /** true when this slot has its own quota instead of the shop default */
+  custom: boolean;
   booked: number;
   remaining: number;
-  status: "open" | "full" | "past";
+  status: "open" | "full" | "closed" | "past";
 }
 
 /**
  * Same-day booking rules (enforced again in the `place_order` SQL function):
  * a slot is bookable when it starts at least `lead_time_minutes` from now
- * and holds fewer than `slot_quota` orders.
+ * and holds fewer orders than its quota (its own, else the shop's `slot_quota`).
  */
 export function slotAvailability(
   tenant: Pick<
@@ -78,14 +84,30 @@ export function slotAvailability(
   >,
   nowMinutes: number,
   bookedBySlot: Record<number, number>,
+  quotas: SlotQuotas = {},
 ): SlotAvailability[] {
   return dailySlots(tenant).map((minutes) => {
+    const custom = minutes in quotas;
+    const quota = custom ? quotas[minutes] : tenant.slot_quota;
     const booked = bookedBySlot[minutes] ?? 0;
-    const remaining = Math.max(tenant.slot_quota - booked, 0);
+    const remaining = Math.max(quota - booked, 0);
     const status =
-      minutes < nowMinutes + tenant.lead_time_minutes ? "past" : remaining === 0 ? "full" : "open";
-    return { minutes, label: formatSlot(minutes), booked, remaining, status };
+      minutes < nowMinutes + tenant.lead_time_minutes
+        ? "past"
+        : quota === 0
+          ? "closed"
+          : remaining === 0
+            ? "full"
+            : "open";
+    return { minutes, label: formatSlot(minutes), quota, custom, booked, remaining, status };
   });
+}
+
+/** Rows from slot_quotas ("12:00:00") -> SlotQuotas. */
+export function toSlotQuotas(rows: { slot_time: string; quota: number }[] | null): SlotQuotas {
+  const quotas: SlotQuotas = {};
+  for (const row of rows ?? []) quotas[timeToMinutes(row.slot_time)] = row.quota;
+  return quotas;
 }
 
 /** Today's date in WIB as "YYYY-MM-DD". */

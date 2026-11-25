@@ -9,6 +9,7 @@ import {
   formatSlot,
   offeredFulfillments,
   slotAvailability,
+  type SlotQuotas,
 } from "@/lib/scheduling";
 import { formatPrice } from "@/lib/format";
 import { useNowMinutes } from "@/lib/use-now";
@@ -21,7 +22,7 @@ const ICONS: Record<Fulfillment, typeof Bike> = {
   dine_in: UtensilsCrossed,
 };
 
-export function OrderPanel({ tenant }: { tenant: Tenant }) {
+export function OrderPanel({ tenant, quotas }: { tenant: Tenant; quotas: SlotQuotas }) {
   const cart = useCart();
   const { bookings, loaded } = useSlotBookings(tenant.id);
   const isThisTenant = cart.tenant?.id === tenant.id;
@@ -70,6 +71,7 @@ export function OrderPanel({ tenant }: { tenant: Tenant }) {
         <SlotPicker
           tenant={tenant}
           bookings={bookings}
+          quotas={quotas}
           loaded={loaded}
           selected={slot}
           onSelect={(m) => cart.setSlot(tenant, m)}
@@ -128,7 +130,7 @@ export function OrderPanel({ tenant }: { tenant: Tenant }) {
         >
           <span>
             {ready
-              ? "Lanjut ke Pembayaran"
+              ? "Lanjut ke Checkout"
               : lines.length === 0
                 ? "Tambahkan menu dulu"
                 : !fulfillment
@@ -150,12 +152,14 @@ export function OrderPanel({ tenant }: { tenant: Tenant }) {
 function SlotPicker({
   tenant,
   bookings,
+  quotas,
   loaded,
   selected,
   onSelect,
 }: {
   tenant: Tenant;
   bookings: Record<number, number>;
+  quotas: SlotQuotas;
   loaded: boolean;
   selected: number | null;
   onSelect: (minutes: number | null) => void;
@@ -166,7 +170,7 @@ function SlotPicker({
     return <div className="mt-4 h-24 animate-pulse rounded-xl bg-brand-50" />;
   }
 
-  const slots = slotAvailability(tenant, now, bookings).filter((s) => s.status !== "past");
+  const slots = slotAvailability(tenant, now, bookings, quotas).filter((s) => s.status !== "past");
 
   return (
     <div className="mt-4">
@@ -183,7 +187,7 @@ function SlotPicker({
       ) : (
         <div className="grid max-h-56 grid-cols-3 gap-2 overflow-y-auto pr-1 sm:grid-cols-4 lg:grid-cols-3">
           {slots.map((s) => {
-            const full = s.status === "full";
+            const full = s.status === "full" || s.status === "closed";
             const active = selected === s.minutes;
             return (
               <button
@@ -202,7 +206,7 @@ function SlotPicker({
               >
                 <span className="block text-sm font-semibold tabular-nums">{s.label}</span>
                 <span className="block text-[11px]">
-                  {full ? "Penuh" : `sisa ${s.remaining}`}
+                  {s.status === "closed" ? "Tutup" : full ? "Penuh" : `sisa ${s.remaining}`}
                 </span>
               </button>
             );

@@ -1,7 +1,7 @@
 // Server-side reads of tenant data. Callers must sit inside <Suspense> (reads the session).
-import type { MenuItem, Tenant } from "./types";
+import type { Fulfillment, MenuItem, Tenant } from "./types";
 import { createClient } from "./supabase/server";
-import { minutesInJakarta } from "./scheduling";
+import { minutesInJakarta, toSlotQuotas, type SlotQuotas } from "./scheduling";
 
 // Postgres returns `time` as "08:00:00"; the app and <input type="time"> use "08:00".
 function normalize(row: Tenant): Tenant {
@@ -56,4 +56,27 @@ export async function getMenuItems(tenantId: string): Promise<MenuItem[]> {
     .order("created_at")
     .returns<MenuItem[]>();
   return data ?? [];
+}
+
+/** The shop's own per-slot quotas (repeat daily). */
+export async function getSlotQuotas(tenantId: string): Promise<SlotQuotas> {
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("slot_quotas")
+    .select("slot_time, quota")
+    .eq("tenant_id", tenantId);
+  return toSlotQuotas(data);
+}
+
+/** Unfinished orders per order option: those options can't be switched off yet. */
+export async function getUnfinishedByOption(tenantId: string): Promise<Record<Fulfillment, number>> {
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("orders")
+    .select("fulfillment")
+    .eq("tenant_id", tenantId)
+    .in("status", ["pending", "confirmed", "preparing", "ready"]);
+  const counts: Record<Fulfillment, number> = { dine_in: 0, pickup: 0, delivery: 0 };
+  for (const row of (data ?? []) as { fulfillment: Fulfillment }[]) counts[row.fulfillment] += 1;
+  return counts;
 }

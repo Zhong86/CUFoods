@@ -60,6 +60,8 @@ or paste it into the SQL editor. Key pieces:
 | `menu_items` | per-tenant menu, prices in whole Rupiah |
 | `orders` / `order_items` | one order = one slot; items snapshot name + price |
 | `slot_bookings(tenant, date)` | booked count per slot (students can't read others' orders) |
+| `slot_quotas` | per-slot limit for a time of day (repeats daily); `0` closes the slot |
+| guard triggers | an order option can't be switched off while unfinished orders use it; hours/cycle can't move under unfinished orders; no limit below an upcoming slot's bookings |
 | `place_order(...)` | **the only way to create an order** — locks the tenant row, checks the option is offered, the slot is today, on-cycle, after the lead time and under quota |
 
 ## Project layout
@@ -71,7 +73,7 @@ src/
     tenants/[slug]/page.tsx  Shop menu + order panel (option, live slot availability, cart)
     checkout/                Review + place order (calls place_order)
     orders/                  Student: my orders, live status, cancel while pending
-    dashboard/               Tenant: overview/settings, orders (live), menu, first-time setup
+    dashboard/               Tenant: today's orders (live), menu, settings, first-time setup
     admin/                   Admin: approve or revoke shops
     login, signup, account, forgot-password, auth/confirm
   components/                UI (cart-provider holds the cart, one tenant at a time)

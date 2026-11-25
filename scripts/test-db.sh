@@ -12,9 +12,10 @@ docker rm -f "$NAME" >/dev/null 2>&1 || true
 docker run -d --name "$NAME" -e POSTGRES_PASSWORD=test "$IMAGE" >/dev/null
 trap 'docker rm -f "$NAME" >/dev/null 2>&1' EXIT
 
-# wait until the server accepts queries (pg_isready can pass during init restarts)
+# wait for the final server: during first-time init a temporary server answers on the
+# unix socket only, then restarts, so require a TCP connection
 for _ in $(seq 1 60); do
-  docker exec "$NAME" psql -U postgres -c 'select 1' >/dev/null 2>&1 && break
+  docker exec "$NAME" psql -h 127.0.0.1 -U postgres -c 'select 1' >/dev/null 2>&1 && break
   sleep 1
 done
 

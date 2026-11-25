@@ -17,10 +17,13 @@ export function ImageUpload({
   tenantId,
   name,
   initialUrl,
+  qr = false,
 }: {
   tenantId: string;
   name: string;
   initialUrl: string | null;
+  /** a QR code: shown whole in a square, kept sharp enough to scan */
+  qr?: boolean;
 }) {
   const [url, setUrl] = useState(initialUrl);
   const [busy, setBusy] = useState(false);
@@ -34,7 +37,7 @@ export function ImageUpload({
 
     setBusy(true);
     try {
-      const blob = await resizeImage(file);
+      const blob = qr ? await resizeImage(file, 1000, 0.95) : await resizeImage(file);
       const ext = blob.type === "image/webp" ? "webp" : "jpg";
       const path = `${tenantId}/${crypto.randomUUID()}.${ext}`;
       const supabase = createClient();
@@ -59,9 +62,9 @@ export function ImageUpload({
           type="button"
           onClick={() => input.current?.click()}
           disabled={busy}
-          className="group relative block aspect-[4/3] w-full overflow-hidden rounded-xl border border-dashed border-brand-300"
+          className={`group relative block w-full overflow-hidden rounded-xl border border-dashed border-brand-300 ${qr ? "aspect-square" : "aspect-[4/3]"}`}
         >
-          <FoodImage src={url} name={name || "photo"} className="size-full" />
+          <FoodImage src={url} name={name || "photo"} className="size-full" fit={qr ? "contain" : "cover"} />
           <span className="absolute inset-0 flex flex-col items-center justify-center gap-1 bg-black/0 text-sm font-medium text-white opacity-0 transition group-hover:bg-black/40 group-hover:opacity-100">
             <ImagePlus className="size-6" />
             {url ? "Ganti foto" : "Tambah foto"}
@@ -93,7 +96,7 @@ export function ImageUpload({
       {error ? (
         <p className="mt-1 text-xs text-red-600">{error}</p>
       ) : (
-        <p className="mt-1 text-xs text-muted">Ketuk untuk mengunggah. Ukurannya kami sesuaikan otomatis.</p>
+        <p className="mt-1 text-xs text-muted text-center">Klik untuk upload</p>
       )}
     </div>
   );

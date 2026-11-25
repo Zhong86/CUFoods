@@ -90,8 +90,9 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const ready = useSyncExternalStore(noSubscribe, () => true, () => false);
 
   const value = useMemo<CartContextValue>(() => {
+    // same shop: keep the cart but take the fresh shop details (e.g. a newly added QRIS)
     const forTenant = (prev: CartState, tenant: Tenant): CartState =>
-      prev.tenant?.id === tenant.id ? prev : { ...EMPTY, tenant };
+      prev.tenant?.id === tenant.id ? { ...prev, tenant } : { ...EMPTY, tenant };
 
     const subtotal = state.lines.reduce((sum, l) => sum + l.item.price * l.quantity, 0);
     const deliveryFee =

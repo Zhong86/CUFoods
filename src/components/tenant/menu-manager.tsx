@@ -5,6 +5,7 @@ import clsx from "clsx";
 import { Eye, EyeOff, Pencil, Plus, Trash2 } from "lucide-react";
 import type { MenuItem } from "@/lib/types";
 import { formatPrice } from "@/lib/format";
+import { useSubmitWithoutReset } from "@/lib/use-submit-without-reset";
 import { deleteMenuItem, saveMenuItem, setItemAvailable } from "@/app/dashboard/menu/actions";
 import { FormAlert, SubmitButton } from "../auth/form-ui";
 import { FoodImage } from "../food-image";
@@ -147,6 +148,7 @@ function ItemEditor({
   onDone: () => void;
 }) {
   const [state, action, pending] = useActionState(saveMenuItem, {});
+  const submit = useSubmitWithoutReset(action);
   const [name, setName] = useState(item?.name ?? "");
   const [available, setAvailable] = useState(item?.is_available ?? true);
   const v = state.values;
@@ -156,7 +158,7 @@ function ItemEditor({
   }
 
   return (
-    <form action={action} className="card space-y-3 p-5">
+    <form onSubmit={submit} className="card space-y-3 p-5">
       <div className="flex items-center justify-between">
         <h2 className="font-semibold">{item ? "Ubah menu" : "Menu baru"}</h2>
         <button type="button" onClick={onDone} className="text-sm text-muted hover:text-ink">

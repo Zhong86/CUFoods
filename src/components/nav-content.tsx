@@ -21,8 +21,8 @@ const LINKS: Record<Role | "guest", { href: string; label: string; exact?: boole
   student: [{ href: "/", label: "Makanan" }],
   tenant: [
     { href: "/dashboard", label: "Dasbor", exact: true },
-    { href: "/dashboard/orders", label: "Pesanan" },
     { href: "/dashboard/menu", label: "Menu" },
+    { href: "/dashboard/settings", label: "Pengaturan" },
   ],
   admin: [
     { href: "/", label: "Makanan" },

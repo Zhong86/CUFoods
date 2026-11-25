@@ -4,6 +4,8 @@ export type Role = "student" | "tenant" | "admin";
 
 export type Fulfillment = "dine_in" | "pickup" | "delivery";
 
+export type PaymentMethod = "cash" | "qris";
+
 export type OrderStatus =
   | "pending"
   | "confirmed"
@@ -45,6 +47,8 @@ export interface Tenant {
   delivery_fee: number;
   is_active: boolean;
   is_approved: boolean;
+  /** static QRIS image the shop accepts payment with, if any */
+  qris_image_url: string | null;
 }
 
 export interface MenuItem {
@@ -69,6 +73,9 @@ export interface Order {
   total: number;
   delivery_address: string | null;
   notes: string | null;
+  payment_method: PaymentMethod;
+  /** when the student said they paid by QRIS (not verified) */
+  paid_at: string | null;
   created_at: string;
 }
 

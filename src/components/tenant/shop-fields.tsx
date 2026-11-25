@@ -104,9 +104,15 @@ export function ProfileFields({ initial }: { initial?: Partial<ShopProfile> }) {
 export function SettingsFields({
   value,
   onChange,
+  inUse,
+  minQuota = 1,
 }: {
   value: ShopSettings;
   onChange: (next: ShopSettings) => void;
+  /** unfinished orders per option: an option in use can't be switched off */
+  inUse?: Record<Fulfillment, number>;
+  /** lowest default quota allowed (orders already booked in upcoming slots) */
+  minQuota?: number;
 }) {
   const offered = offeredFulfillments(value);
   const set = <K extends keyof ShopSettings>(key: K, v: ShopSettings[K]) =>
@@ -126,6 +132,7 @@ export function SettingsFields({
           {FULFILLMENT_OPTIONS.map(({ value: option, label }) => {
             const checked = offered.includes(option);
             const isLast = checked && offered.length === 1;
+            const busy = checked ? (inUse?.[option] ?? 0) : 0;
             return (
               <label
                 key={option}
@@ -134,13 +141,26 @@ export function SettingsFields({
                   checked ? "border-brand-500 bg-brand-50" : "border-line",
                 )}
               >
-                <span>{label}</span>
+                <span>
+                  {label}
+                  {busy > 0 && (
+                    <span className="block text-[11px] text-muted">
+                      {busy} pesanan belum selesai, belum bisa dimatikan
+                    </span>
+                  )}
+                </span>
                 <input
                   type="checkbox"
                   className="size-4 accent-brand-500"
                   checked={checked}
-                  disabled={isLast}
-                  title={isLast ? "Minimal satu pilihan harus aktif" : undefined}
+                  disabled={isLast || busy > 0}
+                  title={
+                    busy > 0
+                      ? "Selesaikan pesanan yang memakai pilihan ini dulu"
+                      : isLast
+                        ? "Minimal satu pilihan harus aktif"
+                        : undefined
+                  }
                   onChange={(e) => set(OFFER_KEY[option], e.target.checked)}
                 />
               </label>
@@ -185,11 +205,12 @@ export function SettingsFields({
           </select>
         </label>
         <TextInput
-          label="Maks. pesanan / slot"
+          label="Batas default / slot"
           type="number"
-          min={1}
+          min={minQuota}
+          title={minQuota > 1 ? `Minimal ${minQuota}: sudah ada slot dengan ${minQuota} pesanan` : undefined}
           value={value.slot_quota}
-          onChange={(e) => set("slot_quota", Math.max(1, Number(e.target.value)))}
+          onChange={(e) => set("slot_quota", Math.max(minQuota, Number(e.target.value)))}
         />
         <TextInput
           label="Min. waktu siap (menit)"

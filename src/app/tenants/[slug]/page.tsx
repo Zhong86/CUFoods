@@ -37,7 +37,7 @@ async function TenantContent({ params }: Pick<PageProps<"/tenants/[slug]">, "par
   const { slug } = await params;
   const shop = await getShop(slug);
   if (!shop) notFound();
-  const { tenant, menu } = shop;
+  const { tenant, menu, quotas } = shop;
 
   return (
     <div className="grid gap-6 lg:grid-cols-[1fr_340px]">
@@ -103,7 +103,7 @@ async function TenantContent({ params }: Pick<PageProps<"/tenants/[slug]">, "par
       </div>
 
       <aside className="lg:sticky lg:top-20 lg:self-start">
-        <OrderPanel tenant={tenant} />
+        <OrderPanel tenant={tenant} quotas={quotas} />
       </aside>
     </div>
   );

@@ -1,8 +1,9 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import clsx from "clsx";
-import { CheckCircle2 } from "lucide-react";
+import { Banknote, CheckCircle2, QrCode } from "lucide-react";
 import { CancelOrderButton } from "@/components/cancel-order-button";
+import { PayQris } from "@/components/pay-qris";
 import { LiveOrders } from "@/components/live-orders";
 import { OrderStatusBadge } from "@/components/order-status-badge";
 import { requireUser } from "@/lib/auth";
@@ -23,7 +24,7 @@ export default function OrdersPage({ searchParams }: PageProps<"/orders">) {
 
 async function Orders({ searchParams }: Pick<PageProps<"/orders">, "searchParams">) {
   const user = await requireUser("/orders");
-  const [orders, { placed }] = await Promise.all([getMyOrders(user.id), searchParams]);
+  const [orders, { placed, pay }] = await Promise.all([getMyOrders(user.id), searchParams]);
   const active = orders.filter((o) => isActive(o.status));
   const past = orders.filter((o) => !isActive(o.status));
 
@@ -37,7 +38,9 @@ async function Orders({ searchParams }: Pick<PageProps<"/orders">, "searchParams
       {placed && (
         <p role="status" className="flex items-center gap-2 rounded-lg bg-green-50 p-3 text-sm text-green-800">
           <CheckCircle2 className="size-5 shrink-0" />
-          Pesanan dibuat! Tenant akan segera mengonfirmasi.
+          {pay
+            ? "Pesanan dibuat! Selesaikan pembayaran QRIS, lalu simpan bukti bayarmu."
+            : "Pesanan dibuat! Tenant akan segera mengonfirmasi."}
         </p>
       )}
 
@@ -54,7 +57,12 @@ async function Orders({ searchParams }: Pick<PageProps<"/orders">, "searchParams
             <section className="space-y-3">
               <h2 className="font-semibold">Aktif</h2>
               {active.map((o) => (
-                <OrderCard key={o.id} order={o} highlight={o.id === placed} />
+                <OrderCard
+                  key={o.id}
+                  order={o}
+                  highlight={o.id === placed}
+                  openPayment={o.id === placed && Boolean(pay)}
+                />
               ))}
             </section>
           )}
@@ -79,7 +87,16 @@ const dateFormat = new Intl.DateTimeFormat("id-ID", {
   month: "short",
 });
 
-function OrderCard({ order, highlight }: { order: StudentOrder; highlight?: boolean }) {
+function OrderCard({
+  order,
+  highlight,
+  openPayment,
+}: {
+  order: StudentOrder;
+  highlight?: boolean;
+  /** open the QRIS popup right away (just after checkout) */
+  openPayment?: boolean;
+}) {
   const slot = new Date(order.slot_at);
   const isToday = todayInJakarta(slot) === todayInJakarta();
   const when = `${isToday ? "Hari ini" : dateFormat.format(slot)}, ${formatSlot(minutesInJakarta(slot))} WIB`;
@@ -126,6 +143,8 @@ function OrderCard({ order, highlight }: { order: StudentOrder; highlight?: bool
         ))}
       </ul>
 
+      <Payment order={order} autoOpen={openPayment} />
+
       <div className="flex items-end justify-between gap-3 border-t border-line pt-3 text-sm">
         <div className="min-w-0 text-muted">
           {order.delivery_address && <p className="truncate">Antar ke: {order.delivery_address}</p>}
@@ -135,5 +154,49 @@ function OrderCard({ order, highlight }: { order: StudentOrder; highlight?: bool
         {order.status === "pending" && <CancelOrderButton orderId={order.id} />}
       </div>
     </article>
+  );
+}
+
+const timeFormat = new Intl.DateTimeFormat("id-ID", {
+  timeZone: TIME_ZONE,
+  hour: "2-digit",
+  minute: "2-digit",
+});
+
+function Payment({ order, autoOpen }: { order: StudentOrder; autoOpen?: boolean }) {
+  if (order.payment_method === "cash") {
+    return (
+      <p className="flex items-center gap-2 rounded-lg bg-surface p-2 text-sm text-muted">
+        <Banknote className="size-4 shrink-0" /> Tunai · bayar ke tenant saat menerima pesanan
+      </p>
+    );
+  }
+  if (order.paid_at) {
+    return (
+      <p className="flex items-center gap-2 rounded-lg bg-green-50 p-2 text-sm text-green-800">
+        <CheckCircle2 className="size-4 shrink-0" />
+        QRIS · kamu tandai sudah bayar pukul {timeFormat.format(new Date(order.paid_at))}. Simpan
+        bukti bayarmu.
+      </p>
+    );
+  }
+  if (order.status === "cancelled") return null;
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-amber-50 p-2 text-sm text-amber-900">
+      <span className="flex items-center gap-2">
+        <QrCode className="size-4 shrink-0" /> QRIS · belum dibayar
+      </span>
+      {order.tenant?.qris_image_url ? (
+        <PayQris
+          orderId={order.id}
+          shopName={order.tenant.name}
+          qrUrl={order.tenant.qris_image_url}
+          total={order.total}
+          autoOpen={autoOpen}
+        />
+      ) : (
+        <span className="text-xs">QR toko tidak tersedia, bayar langsung ke tenant.</span>
+      )}
+    </div>
   );
 }

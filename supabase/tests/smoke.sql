@@ -106,6 +106,83 @@ create temp table to_accept as select id from public.orders where status = 'pend
 select count(*) from (select public.set_order_status(id, 'confirmed') from to_accept) x \g /dev/null
 select pg_temp.check('tenant accepts a pending order',
   (select status from public.orders where id = (select id from to_accept)) = 'confirmed');
+-- protecting booked orders (seed: unfinished delivery order, a full upcoming slot of 5)
+create temp table full_slot as
+  select slot_at, (slot_at at time zone 'Asia/Jakarta')::time as t from public.orders
+  where status <> 'cancelled' group by slot_at having count(*) >= 5 limit 1;
+grant select on full_slot to authenticated;
+select pg_temp.fails_with('cannot switch off delivery while delivery orders are unfinished',
+  $$update public.tenants set offers_delivery = false where slug = 'local-bites-bistro'$$, 'OPTION_IN_USE:delivery');
+select pg_temp.fails_with('cannot move the schedule under unfinished orders',
+  $$update public.tenants set open_time = '06:10' where slug = 'local-bites-bistro'$$, 'SLOT_IN_USE');
+select pg_temp.fails_with('cannot lower the default quota below a full upcoming slot',
+  $$update public.tenants set slot_quota = 4 where slug = 'local-bites-bistro'$$, 'QUOTA_BELOW_BOOKED');
+select pg_temp.fails_with('cannot set a slot''s own quota below its bookings',
+  format($$insert into public.slot_quotas values ('d0000000-0000-4000-8000-000000000001', %L, 4)$$, (select t from full_slot)),
+  'QUOTA_BELOW_BOOKED');
+insert into public.slot_quotas values ('d0000000-0000-4000-8000-000000000001', (select t from full_slot), 8);
+select pg_temp.check('raising one slot''s quota works', public.slot_quota_at('d0000000-0000-4000-8000-000000000001', (select t from full_slot)) = 8);
+-- close an upcoming slot nobody has booked
+create temp table empty_slot as
+select s.slot from (
+  select (d + t * interval '30 minutes') at time zone 'Asia/Jakarta' as slot
+  from (select (now() at time zone 'Asia/Jakarta')::date + time '06:00' as d) base, generate_series(0, 34) t
+) s
+where s.slot >= now() + interval '15 minutes'
+  and not exists (select 1 from public.orders o where o.slot_at = s.slot and o.status <> 'cancelled')
+order by s.slot limit 1;
+grant select on empty_slot to authenticated;
+insert into public.slot_quotas values ('d0000000-0000-4000-8000-000000000001', ((select slot from empty_slot) at time zone 'Asia/Jakarta')::time, 0);
+with saved as (update public.tenants set delivery_fee = 6000 where slug = 'local-bites-bistro' returning 1)
+select pg_temp.check('other settings still save', (select count(*) from saved) = 1);
+reset role;
+
+select pg_temp.act_as('andi@cufoods.test');
+set role authenticated;
+select pg_temp.check('student can now book the slot that was full',
+  public.place_order('d0000000-0000-4000-8000-000000000001', 'pickup', (select slot_at from full_slot),
+    jsonb_build_array(jsonb_build_object('menu_item_id', (select id from public.menu_items where name = 'Iced Lemon Tea'), 'quantity', 1))) is not null);
+select pg_temp.fails_with('a slot with quota 0 is closed',
+  format($$select public.place_order('d0000000-0000-4000-8000-000000000001', 'pickup', %L, %L)$$,
+    (select slot from empty_slot),
+    jsonb_build_array(jsonb_build_object('menu_item_id', (select id from public.menu_items where name = 'Iced Lemon Tea'), 'quantity', 1))),
+  'slot is full');
+
+-- payments: QRIS only when the shop has a QR; the student marks their own order paid
+select pg_temp.fails_with('no QRIS order when the shop has no QR',
+  format($$select public.place_order('d0000000-0000-4000-8000-000000000001', 'pickup', %L, %L, null, null, 'qris')$$,
+    (select slot_at from full_slot),
+    jsonb_build_array(jsonb_build_object('menu_item_id', (select id from public.menu_items where name = 'Iced Lemon Tea'), 'quantity', 1))),
+  'does not accept QRIS');
+reset role;
+
+select pg_temp.act_as('bistro@cufoods.test');
+set role authenticated;
+update public.tenants set qris_image_url = 'https://example.test/qris.png' where slug = 'local-bites-bistro';
+reset role;
+
+select pg_temp.act_as('andi@cufoods.test');
+set role authenticated;
+create temp table qris_order as
+  select public.place_order('d0000000-0000-4000-8000-000000000001', 'pickup', (select slot_at from full_slot),
+    jsonb_build_array(jsonb_build_object('menu_item_id', (select id from public.menu_items where name = 'Iced Lemon Tea'), 'quantity', 1)),
+    null, null, 'qris') as id;
+select pg_temp.check('QRIS order placed, not yet paid',
+  (select payment_method = 'qris' and paid_at is null from public.orders where id = (select id from qris_order)));
+select count(*) from (select public.mark_order_paid(id) from qris_order) x \g /dev/null
+select pg_temp.check('student marks their QRIS order as paid',
+  (select paid_at is not null from public.orders where id = (select id from qris_order)));
+select pg_temp.fails_with('a cash order can''t be marked paid',
+  format($$select public.mark_order_paid(%L)$$,
+    (select id from public.orders where payment_method = 'cash' and student_id = auth.uid() and status <> 'cancelled' limit 1)),
+  'can''t be marked as paid');
+reset role;
+
+grant select on qris_order to authenticated;
+select pg_temp.act_as('sari@cufoods.test');
+set role authenticated;
+select pg_temp.fails_with('nobody can mark someone else''s order paid',
+  format($$select public.mark_order_paid(%L)$$, (select id from qris_order)), 'can''t be marked as paid');
 reset role;
 
 select pg_temp.act_as('pasta@cufoods.test');

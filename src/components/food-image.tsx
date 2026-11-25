@@ -40,15 +40,24 @@ export function FoodImage({
   name,
   className,
   emojiClassName = "text-5xl",
+  fit = "cover",
 }: {
   src: string | null;
   name: string;
   className?: string;
   emojiClassName?: string;
+  /** "contain" shows the whole image (e.g. a QR code that must not be cropped) */
+  fit?: "cover" | "contain";
 }) {
   if (src) {
-    // eslint-disable-next-line @next/next/no-img-element
-    return <img src={src} alt={name} className={clsx("object-cover", className)} />;
+    return (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img
+        src={src}
+        alt={name}
+        className={clsx(fit === "contain" ? "bg-white object-contain" : "object-cover", className)}
+      />
+    );
   }
   const emoji = EMOJI.find(([re]) => re.test(name))?.[1] ?? "🍽️";
   return (

@@ -25,6 +25,6 @@ export async function setOrderStatus(
         : "Gagal mengubah pesanan. Coba lagi.",
     };
   }
-  revalidatePath("/dashboard/orders");
+  revalidatePath("/dashboard");
   return {};
 }

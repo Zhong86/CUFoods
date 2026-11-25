@@ -2,6 +2,7 @@
 // updateTag(CATALOG_TAG) whenever a tenant or admin changes something visible.
 import { cacheLife, cacheTag } from "next/cache";
 import type { MenuItem, Tenant } from "./types";
+import { toSlotQuotas, type SlotQuotas } from "./scheduling";
 import { createPublicClient } from "./supabase/public";
 
 export const CATALOG_TAG = "catalog";
@@ -58,7 +59,9 @@ export async function listShopSlugs(): Promise<string[]> {
 }
 
 /** One shop and its available menu, or null if it doesn't exist or isn't public. */
-export async function getShop(slug: string): Promise<{ tenant: Tenant; menu: MenuItem[] } | null> {
+export async function getShop(
+  slug: string,
+): Promise<{ tenant: Tenant; menu: MenuItem[]; quotas: SlotQuotas } | null> {
   "use cache";
   cacheLife("minutes");
   cacheTag(CATALOG_TAG);
@@ -67,18 +70,21 @@ export async function getShop(slug: string): Promise<{ tenant: Tenant; menu: Men
   if (!supabase) return null;
   const { data } = await supabase
     .from("tenants")
-    .select("*, menu_items(*)")
+    .select("*, menu_items(*), slot_quotas(slot_time, quota)")
     .eq("slug", slug)
     .eq("is_active", true)
     .eq("is_approved", true)
-    .maybeSingle<Tenant & { menu_items: MenuItem[] }>();
+    .maybeSingle<
+      Tenant & { menu_items: MenuItem[]; slot_quotas: { slot_time: string; quota: number }[] }
+    >();
   if (!data) return null;
 
-  const { menu_items, ...tenant } = data;
+  const { menu_items, slot_quotas, ...tenant } = data;
   return {
     tenant: trimTimes(tenant),
     menu: menu_items
       .filter((m) => m.is_available)
       .sort((a, b) => a.name.localeCompare(b.name)),
+    quotas: toSlotQuotas(slot_quotas),
   };
 }
