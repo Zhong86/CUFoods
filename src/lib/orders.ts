@@ -26,16 +26,29 @@ async function expireUnaccepted(supabase: Awaited<ReturnType<typeof createClient
 export async function getMyOrders(studentId: string): Promise<StudentOrder[]> {
   const supabase = await createClient();
   await expireUnaccepted(supabase);
-  const { data } = await supabase
-    .from("orders")
-    .select(
-      "*, order_items(*), review:reviews(rating, comment), tenant:tenants(name, slug, qris_image_url, location, address, latitude, longitude, contact_phone)",
-    )
-    .eq("student_id", studentId)
-    .order("created_at", { ascending: false })
-    .limit(50)
-    .returns<StudentOrder[]>();
-  return data ?? [];
+  const query = (select: string) =>
+    supabase
+      .from("orders")
+      .select(select)
+      .eq("student_id", studentId)
+      .order("created_at", { ascending: false })
+      .limit(50)
+      .returns<StudentOrder[]>();
+
+  const tenantFields = "name, slug, qris_image_url, location, address, latitude, longitude";
+  const { data, error } = await query(
+    `*, order_items(*), review:reviews(rating, comment), tenant:tenants(${tenantFields}, contact_phone)`,
+  );
+  if (!error) return data ?? [];
+
+  // Database without the reviews migration yet (no reviews table / contact_phone):
+  // still show the orders, just without ratings and the shop's WhatsApp.
+  const fallback = await query(`*, order_items(*), tenant:tenants(${tenantFields})`);
+  return (fallback.data ?? []).map((o) => ({
+    ...o,
+    review: null,
+    tenant: o.tenant && { ...o.tenant, contact_phone: null },
+  }));
 }
 
 /** All of today's (WIB) orders for a shop, earliest slot first. */

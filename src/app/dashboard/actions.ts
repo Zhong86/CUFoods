@@ -60,10 +60,13 @@ export async function updateShopProfile(_prev: FormState, fd: FormData): Promise
   if (!profile.ok) return { values, error: profile.error };
 
   const supabase = await createClient();
-  const { error } = await supabase
-    .from("tenants")
-    .update(profile.data)
-    .eq("owner_id", user.id);
+  const save = (data: Partial<typeof profile.data>) =>
+    supabase.from("tenants").update(data).eq("owner_id", user.id);
+  let { error } = await save(profile.data);
+  // database without the reviews/contact migration yet: save everything but the WhatsApp
+  if (error?.code === "PGRST204" && error.message.includes("contact_phone")) {
+    ({ error } = await save({ ...profile.data, contact_phone: undefined }));
+  }
   if (error) return { values, error: uniqueError(error) };
 
   updateTag(CATALOG_TAG);
