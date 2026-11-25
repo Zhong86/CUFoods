@@ -43,7 +43,7 @@ export async function saveMenuItem(_prev: FormState, fd: FormData): Promise<Form
       .eq("id", id)
       .eq("tenant_id", tenant.id)
       .maybeSingle();
-    if (!existing) return { values, error: "This item no longer exists." };
+    if (!existing) return { values, error: "Menu ini sudah tidak ada." };
 
     const { error } = await supabase
       .from("menu_items")
@@ -61,7 +61,7 @@ export async function saveMenuItem(_prev: FormState, fd: FormData): Promise<Form
 
   updateTag(CATALOG_TAG);
   revalidatePath("/dashboard/menu");
-  return { message: id ? "Item updated." : "Item added." };
+  return { message: id ? "Menu diperbarui." : "Menu ditambahkan." };
 }
 
 export async function setItemAvailable(itemId: string, available: boolean) {
@@ -92,7 +92,7 @@ export async function deleteMenuItem(itemId: string): Promise<{ error?: string }
     return {
       error:
         error.code === "23503"
-          ? "This item has past orders, so it can't be deleted. Hide it instead."
+          ? "Menu ini pernah dipesan, jadi tidak bisa dihapus. Sembunyikan saja."
           : error.message,
     };
   }

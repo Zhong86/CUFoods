@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { CheckCircle2, Clock, ExternalLink, PauseCircle } from "lucide-react";
+import { CheckCircle2, Clock, PauseCircle } from "lucide-react";
 import { setShopOpen } from "./actions";
 import { TenantSettings } from "@/components/tenant-settings";
 import { ShopProfileForm } from "@/components/tenant/shop-profile-form";
@@ -23,9 +23,9 @@ async function Dashboard({ searchParams }: Pick<PageProps<"/dashboard">, "search
   if (user.role === "admin") {
     return (
       <div className="card mx-auto max-w-md p-6 text-center">
-        <p>Admins don&apos;t run a shop.</p>
+        <p>Admin tidak mengelola toko.</p>
         <Link href="/admin" className="mt-3 inline-block text-brand-600 hover:underline">
-          Go to tenant approvals
+          Ke persetujuan tenant
         </Link>
       </div>
     );
@@ -40,22 +40,14 @@ async function Dashboard({ searchParams }: Pick<PageProps<"/dashboard">, "search
     <div className="space-y-6">
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <p className="text-sm text-muted">Tenant dashboard</p>
+          <p className="text-sm text-muted">Dasbor tenant</p>
           <h1 className="font-display text-3xl">{tenant.name}</h1>
         </div>
-        {tenant.is_approved && (
-          <Link
-            href={`/tenants/${tenant.slug}`}
-            className="inline-flex items-center gap-1 text-sm text-brand-600 hover:underline"
-          >
-            View public page <ExternalLink className="size-3.5" />
-          </Link>
-        )}
       </header>
 
       {created && (
         <p role="status" className="rounded-lg bg-green-50 p-3 text-sm text-green-800">
-          Your shop is created. Next, an admin reviews it before students can see it.
+          Tokomu sudah dibuat. Selanjutnya admin akan meninjaunya sebelum tampil untuk mahasiswa.
         </p>
       )}
 
@@ -71,6 +63,9 @@ async function Dashboard({ searchParams }: Pick<PageProps<"/dashboard">, "search
             cuisine: tenant.cuisine,
             location: tenant.location,
             description: tenant.description,
+            address: tenant.address,
+            latitude: tenant.latitude,
+            longitude: tenant.longitude,
           }}
         />
       </div>
@@ -83,21 +78,21 @@ function ShopStatus({ tenant }: { tenant: Tenant }) {
     ? {
         Icon: Clock,
         tone: "bg-amber-50 text-amber-900",
-        title: "Waiting for approval",
-        body: "An admin needs to approve your shop before students can see it. You can set everything up in the meantime.",
+        title: "Menunggu persetujuan",
+        body: "Admin perlu menyetujui tokomu sebelum mahasiswa bisa melihatnya. Sambil menunggu, kamu bisa menyiapkan semuanya.",
       }
     : tenant.is_active
       ? {
           Icon: CheckCircle2,
           tone: "bg-green-50 text-green-900",
-          title: "Open for orders",
-          body: "Students can see your shop and book slots.",
+          title: "Buka, menerima pesanan",
+          body: "Mahasiswa bisa melihat tokomu dan memesan slot.",
         }
       : {
           Icon: PauseCircle,
           tone: "bg-zinc-100 text-zinc-800",
-          title: "Closed",
-          body: "Your shop is hidden and not taking orders.",
+          title: "Tutup",
+          body: "Tokomu disembunyikan dan tidak menerima pesanan.",
         };
 
   return (
@@ -113,7 +108,7 @@ function ShopStatus({ tenant }: { tenant: Tenant }) {
             type="submit"
             className="rounded-lg bg-white px-3 py-1.5 text-sm font-semibold shadow-sm hover:bg-zinc-50"
           >
-            {tenant.is_active ? "Close shop" : "Open shop"}
+            {tenant.is_active ? "Tutup toko" : "Buka toko"}
           </button>
         </form>
       )}

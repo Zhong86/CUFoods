@@ -4,9 +4,9 @@ import type { Fulfillment, Tenant } from "./types";
 export const TIME_ZONE = "Asia/Jakarta";
 
 export const FULFILLMENT_OPTIONS: { value: Fulfillment; label: string }[] = [
-  { value: "pickup", label: "Pickup" },
-  { value: "delivery", label: "Delivery" },
-  { value: "dine_in", label: "Dine-in" },
+  { value: "pickup", label: "Ambil sendiri" },
+  { value: "delivery", label: "Diantar" },
+  { value: "dine_in", label: "Makan di tempat" },
 ];
 
 export function offeredFulfillments(

@@ -20,7 +20,7 @@ export function AuthCard({
       {subtitle && <p className="mt-1 text-sm text-muted">{subtitle}</p>}
       {!isSupabaseConfigured && (
         <p className="mt-4 rounded-lg bg-amber-50 p-3 text-xs text-amber-800">
-          Supabase isn&apos;t connected yet: add your keys to <code>.env.local</code>.
+          Supabase belum terhubung: isi kunci di <code>.env.local</code>.
         </p>
       )}
       <div className="mt-5">{children}</div>
@@ -65,7 +65,7 @@ export function SubmitButton({ pending, children }: { pending: boolean; children
       disabled={pending}
       className="w-full rounded-xl bg-brand-500 py-2.5 font-semibold text-white hover:bg-brand-600 disabled:bg-brand-300"
     >
-      {pending ? "Please wait…" : children}
+      {pending ? "Mohon tunggu…" : children}
     </button>
   );
 }

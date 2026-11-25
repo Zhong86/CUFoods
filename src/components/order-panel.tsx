@@ -36,8 +36,8 @@ export function OrderPanel({ tenant }: { tenant: Tenant }) {
   return (
     <div className="space-y-4">
       <section className="card p-4">
-        <h2 className="text-lg font-semibold">Order Details</h2>
-        <p className="mt-3 mb-2 text-sm text-muted">Order option</p>
+        <h2 className="text-lg font-semibold">Detail Pesanan</h2>
+        <p className="mt-3 mb-2 text-sm text-muted">Pilihan pesanan</p>
         <div className="grid gap-2">
           {FULFILLMENT_OPTIONS.map(({ value, label }) => {
             const Icon = ICONS[value];
@@ -58,7 +58,7 @@ export function OrderPanel({ tenant }: { tenant: Tenant }) {
               >
                 <Icon className="size-4" />
                 {label}
-                {!available && <span className="text-xs">(not offered)</span>}
+                {!available && <span className="text-xs">(tidak tersedia)</span>}
                 {value === "delivery" && available && (
                   <span className="text-xs opacity-80">+{formatPrice(tenant.delivery_fee)}</span>
                 )}
@@ -77,12 +77,12 @@ export function OrderPanel({ tenant }: { tenant: Tenant }) {
       </section>
 
       <section className="card p-4">
-        <h2 className="text-lg font-semibold">Your Cart</h2>
+        <h2 className="text-lg font-semibold">Keranjang</h2>
         {lines.length === 0 ? (
           <p className="mt-2 text-sm text-muted">
             {cart.tenant && !isThisTenant
-              ? `Your cart has items from ${cart.tenant.name}. Adding here starts a new cart.`
-              : "No items yet."}
+              ? `Keranjangmu berisi menu dari ${cart.tenant.name}. Menambah di sini akan memulai keranjang baru.`
+              : "Belum ada menu."}
           </p>
         ) : (
           <ul className="mt-3 space-y-2 text-sm">
@@ -90,14 +90,14 @@ export function OrderPanel({ tenant }: { tenant: Tenant }) {
               <li key={line.item.id} className="flex items-center gap-2">
                 <span className="flex-1 truncate">{line.item.name}</span>
                 <QtyButton
-                  label="Remove one"
+                  label="Kurangi satu"
                   onClick={() => cart.setQuantity(line.item.id, line.quantity - 1)}
                 >
                   <Minus className="size-3" />
                 </QtyButton>
                 <span className="w-4 text-center tabular-nums">{line.quantity}</span>
                 <QtyButton
-                  label="Add one"
+                  label="Tambah satu"
                   onClick={() => cart.setQuantity(line.item.id, line.quantity + 1)}
                 >
                   <Plus className="size-3" />
@@ -113,7 +113,7 @@ export function OrderPanel({ tenant }: { tenant: Tenant }) {
         {lines.length > 0 && (
           <dl className="mt-3 space-y-1 border-t border-line pt-3 text-sm">
             <Row label="Subtotal" value={formatPrice(cart.subtotal)} />
-            {cart.deliveryFee > 0 && <Row label="Delivery" value={formatPrice(cart.deliveryFee)} />}
+            {cart.deliveryFee > 0 && <Row label="Ongkos antar" value={formatPrice(cart.deliveryFee)} />}
             <Row label="Total" value={formatPrice(cart.total)} bold />
           </dl>
         )}
@@ -128,18 +128,18 @@ export function OrderPanel({ tenant }: { tenant: Tenant }) {
         >
           <span>
             {ready
-              ? "Proceed to Checkout"
+              ? "Lanjut ke Pembayaran"
               : lines.length === 0
-                ? "Add items to order"
+                ? "Tambahkan menu dulu"
                 : !fulfillment
-                  ? "Choose an order option"
-                  : "Choose a time"}
+                  ? "Pilih jenis pesanan"
+                  : "Pilih jam"}
           </span>
           {lines.length > 0 && <span>{formatPrice(cart.total)}</span>}
         </Link>
         {ready && (
           <p className="mt-2 text-center text-xs text-muted">
-            Arrives exactly at {formatSlot(slot!)} WIB
+            Siap tepat pukul {formatSlot(slot!)} WIB
           </p>
         )}
       </section>
@@ -171,14 +171,14 @@ function SlotPicker({
   return (
     <div className="mt-4">
       <div className="mb-2 flex items-baseline justify-between">
-        <p className="text-sm text-muted">Select time (today)</p>
+        <p className="text-sm text-muted">Pilih jam (hari ini)</p>
         <p className="text-xs text-muted">
-          Every {tenant.slot_interval_minutes} min · {tenant.open_time}–{tenant.close_time}
+          Tiap {tenant.slot_interval_minutes} menit · {tenant.open_time}–{tenant.close_time}
         </p>
       </div>
       {slots.length === 0 ? (
         <p className="rounded-xl bg-brand-50 p-3 text-sm">
-          No more slots today. {tenant.name} opens at {tenant.open_time.replace(":", ".")}.
+          Slot hari ini sudah habis. {tenant.name} buka pukul {tenant.open_time.replace(":", ".")}.
         </p>
       ) : (
         <div className="grid max-h-56 grid-cols-3 gap-2 overflow-y-auto pr-1 sm:grid-cols-4 lg:grid-cols-3">
@@ -202,7 +202,7 @@ function SlotPicker({
               >
                 <span className="block text-sm font-semibold tabular-nums">{s.label}</span>
                 <span className="block text-[11px]">
-                  {full ? "Full" : `${s.remaining} left`}
+                  {full ? "Penuh" : `sisa ${s.remaining}`}
                 </span>
               </button>
             );

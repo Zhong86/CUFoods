@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import clsx from "clsx";
-import { Bike, Footprints, MessageCircle, UtensilsCrossed } from "lucide-react";
+import { Bike, Footprints, MessageCircle, UtensilsCrossed, Wallet } from "lucide-react";
 import { LiveOrders } from "@/components/live-orders";
 import { OrderStatusBadge } from "@/components/order-status-badge";
 import { OrderActions } from "@/components/tenant/order-actions";
@@ -15,9 +15,9 @@ import { getOwnedTenant } from "@/lib/tenants";
 import type { Fulfillment } from "@/lib/types";
 
 const OPTION: Record<Fulfillment, { label: string; Icon: typeof Bike }> = {
-  pickup: { label: "Pickup", Icon: Footprints },
-  delivery: { label: "Delivery", Icon: Bike },
-  dine_in: { label: "Dine-in", Icon: UtensilsCrossed },
+  pickup: { label: "Ambil sendiri", Icon: Footprints },
+  delivery: { label: "Diantar", Icon: Bike },
+  dine_in: { label: "Makan di tempat", Icon: UtensilsCrossed },
 };
 
 export default function ShopOrdersPage({ searchParams }: PageProps<"/dashboard/orders">) {
@@ -45,28 +45,50 @@ async function ShopOrders({ searchParams }: Pick<PageProps<"/dashboard/orders">,
   }
 
   const count = (status: ShopOrder["status"]) => orders.filter((o) => o.status === status).length;
-  const revenue = orders
-    .filter((o) => o.status !== "cancelled")
-    .reduce((sum, o) => sum + o.total, 0);
+  const sum = (list: ShopOrder[]) => list.reduce((total, o) => total + o.total, 0);
+  const counted = orders.filter((o) => o.status !== "cancelled");
+  const income = sum(counted);
+  const earned = sum(orders.filter((o) => o.status === "completed"));
 
   return (
     <div className="space-y-5">
+      <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-brand-500 to-brand-700 p-5 text-white shadow-lg sm:p-7">
+        <Wallet className="absolute -right-4 -bottom-6 size-40 opacity-10" aria-hidden />
+        <div className="relative flex flex-wrap items-end justify-between gap-5">
+          <div>
+            <p className="text-sm font-medium text-white/80">Pendapatan hari ini</p>
+            <p className="mt-1 text-4xl font-bold tracking-tight tabular-nums sm:text-5xl">
+              {formatPrice(income)}
+            </p>
+            <p className="mt-2 text-sm text-white/85">
+              {formatPrice(earned)} dari pesanan selesai · {formatPrice(income - earned)} masih
+              berjalan
+            </p>
+          </div>
+          <dl className="grid grid-cols-3 gap-2 text-center">
+            <Stat label="Pesanan" value={counted.length} />
+            <Stat label="Menunggu" value={count("pending")} />
+            <Stat label="Siap" value={count("ready")} />
+          </dl>
+        </div>
+      </section>
+
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="font-display text-3xl">Today&apos;s orders</h1>
+          <h1 className="font-display text-3xl">Pesanan hari ini</h1>
           <p className="text-sm text-muted">
-            {count("pending")} waiting · {count("confirmed") + count("preparing")} in progress ·{" "}
-            {count("ready")} ready · {formatPrice(revenue)} total
+            {count("pending")} menunggu · {count("confirmed") + count("preparing")} diproses ·{" "}
+            {count("ready")} siap
           </p>
         </div>
         <div className="flex items-center gap-3">
           <LiveOrders filter={`tenant_id=eq.${tenant.id}`} />
           <div className="flex rounded-lg border border-line bg-white p-0.5 text-sm">
             <FilterLink href="/dashboard/orders" active={!showAll}>
-              Active
+              Aktif
             </FilterLink>
             <FilterLink href="/dashboard/orders?show=all" active={showAll}>
-              All
+              Semua
             </FilterLink>
           </div>
         </div>
@@ -74,7 +96,7 @@ async function ShopOrders({ searchParams }: Pick<PageProps<"/dashboard/orders">,
 
       {visible.length === 0 ? (
         <p className="card p-8 text-center text-muted">
-          {orders.length === 0 ? "No orders yet today." : "No active orders right now."}
+          {orders.length === 0 ? "Belum ada pesanan hari ini." : "Tidak ada pesanan aktif saat ini."}
         </p>
       ) : (
         [...bySlot.entries()].map(([minutes, slotOrders]) => (
@@ -82,7 +104,7 @@ async function ShopOrders({ searchParams }: Pick<PageProps<"/dashboard/orders">,
             <h2 className="flex items-baseline gap-2">
               <span className="text-lg font-semibold tabular-nums">{formatSlot(minutes)}</span>
               <span className="text-sm text-muted">
-                {slotOrders.length} order{slotOrders.length > 1 ? "s" : ""}
+                {slotOrders.length} pesanan
               </span>
             </h2>
             <div className="grid gap-3 md:grid-cols-2">
@@ -105,7 +127,7 @@ function ShopOrderCard({ order }: { order: ShopOrder }) {
     <article className={clsx("card space-y-3 p-4", !isActive(order.status) && "opacity-60")}>
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <p className="truncate font-semibold">{order.student?.full_name ?? "Student"}</p>
+          <p className="truncate font-semibold">{order.student?.full_name ?? "Mahasiswa"}</p>
           <p className="inline-flex items-center gap-1 text-sm text-muted">
             <Icon className="size-4" /> {label}
           </p>
@@ -148,6 +170,15 @@ function ShopOrderCard({ order }: { order: ShopOrder }) {
         <OrderActions orderId={order.id} status={order.status} />
       </div>
     </article>
+  );
+}
+
+function Stat({ label, value }: { label: string; value: number }) {
+  return (
+    <div className="flex min-w-16 flex-col-reverse rounded-xl bg-white/15 px-3 py-2 backdrop-blur-sm">
+      <dt className="text-[11px] text-white/80">{label}</dt>
+      <dd className="text-2xl font-bold tabular-nums">{value}</dd>
+    </div>
   );
 }
 

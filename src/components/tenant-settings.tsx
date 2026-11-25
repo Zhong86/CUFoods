@@ -34,14 +34,14 @@ export function TenantSettings({
       <form action={action} className="card space-y-5 p-5">
         <SettingsFields value={settings} onChange={setSettings} />
         <FormAlert state={state} />
-        <SubmitButton pending={pending}>Save settings</SubmitButton>
+        <SubmitButton pending={pending}>Simpan pengaturan</SubmitButton>
       </form>
 
       <section className="card p-5">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="font-semibold">Today&apos;s slots</h2>
+          <h2 className="font-semibold">Slot hari ini</h2>
           <p className="text-xs text-muted">
-            {slots.length} slots · up to {slots.length * settings.slot_quota} orders/day
+            {slots.length} slot · maks. {slots.length * settings.slot_quota} pesanan/hari
           </p>
         </div>
         <ul className="mt-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
@@ -56,7 +56,7 @@ export function TenantSettings({
                 <div className="flex items-baseline justify-between text-sm">
                   <span className="font-semibold tabular-nums">{s.label}</span>
                   <span className="text-xs text-muted">
-                    {closed ? "Closed" : s.status === "full" ? "Full" : `${s.remaining} left`}
+                    {closed ? "Lewat" : s.status === "full" ? "Penuh" : `sisa ${s.remaining}`}
                   </span>
                 </div>
                 <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-zinc-100">
@@ -66,7 +66,7 @@ export function TenantSettings({
                   />
                 </div>
                 <p className="mt-1 text-[11px] text-muted tabular-nums">
-                  {s.booked}/{settings.slot_quota} orders
+                  {s.booked}/{settings.slot_quota} pesanan
                 </p>
               </li>
             );

@@ -26,7 +26,7 @@ export function MenuItemCard({ tenant, item }: { tenant: Tenant; item: MenuItem 
             onClick={() => add(tenant, item)}
             className="rounded-lg bg-brand-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-600 disabled:bg-zinc-300"
           >
-            {item.is_available ? "Add to Cart" : "Sold out"}
+            {item.is_available ? "Tambah" : "Habis"}
           </button>
         </div>
       </div>

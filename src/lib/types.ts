@@ -28,6 +28,9 @@ export interface Tenant {
   description: string | null;
   image_url: string | null;
   location: string | null;
+  address: string | null;
+  latitude: number | null;
+  longitude: number | null;
   rating: number;
   review_count: number;
   // "HH:MM" in Asia/Jakarta local time

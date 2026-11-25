@@ -9,7 +9,13 @@ import { createClient } from "@/lib/supabase/server";
 import { getOwnedTenant } from "@/lib/tenants";
 import { parseShopProfile, parseShopSettings } from "@/lib/tenant-form";
 
-const SLUG_TAKEN = "That shop link is already taken. Try another.";
+// 23505 = unique violation; the constraint name says which field clashed
+function uniqueError(error: { code: string; message: string }) {
+  if (error.code !== "23505") return error.message;
+  return error.message.includes("tenants_name_unique")
+    ? "Nama toko ini sudah dipakai. Pilih nama lain."
+    : "Link toko ini sudah dipakai. Pilih link lain.";
+}
 
 async function requireTenantUser() {
   const user = await getCurrentUser();
@@ -38,7 +44,7 @@ export async function createShop(_prev: FormState, fd: FormData): Promise<FormSt
   const { error } = await supabase
     .from("tenants")
     .insert({ ...profile.data, ...settings.data, owner_id: user.id });
-  if (error) return { values, error: error.code === "23505" ? SLUG_TAKEN : error.message };
+  if (error) return { values, error: uniqueError(error) };
 
   revalidatePath("/dashboard");
   redirect("/dashboard?created=1");
@@ -55,11 +61,11 @@ export async function updateShopProfile(_prev: FormState, fd: FormData): Promise
     .from("tenants")
     .update(profile.data)
     .eq("owner_id", user.id);
-  if (error) return { values, error: error.code === "23505" ? SLUG_TAKEN : error.message };
+  if (error) return { values, error: uniqueError(error) };
 
   updateTag(CATALOG_TAG);
   revalidatePath("/dashboard");
-  return { values: { ...values, slug: profile.data.slug }, message: "Shop details saved." };
+  return { values: { ...values, slug: profile.data.slug }, message: "Detail toko disimpan." };
 }
 
 export async function updateShopSettings(_prev: FormState, fd: FormData): Promise<FormState> {
@@ -76,7 +82,7 @@ export async function updateShopSettings(_prev: FormState, fd: FormData): Promis
 
   updateTag(CATALOG_TAG);
   revalidatePath("/dashboard");
-  return { message: "Settings saved." };
+  return { message: "Pengaturan disimpan." };
 }
 
 /** Open/close the shop for orders without waiting on an admin. */

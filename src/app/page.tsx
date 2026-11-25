@@ -25,7 +25,7 @@ export default async function HomePage() {
           />
           <div className="flex flex-col justify-center gap-1 p-5">
             <span className="text-xs font-semibold tracking-wide text-brand-600 uppercase">
-              Featured tenant
+              Tenant pilihan
             </span>
             <h1 className="text-2xl font-bold">{featured.tenant.name}</h1>
             <p className="text-muted">{featured.tenant.cuisine}</p>
@@ -36,11 +36,11 @@ export default async function HomePage() {
       ) : (
         <div className="card flex flex-col items-center gap-2 p-10 text-center">
           <Store className="size-10 text-brand-500" />
-          <h1 className="font-display text-2xl">No shops are open yet</h1>
+          <h1 className="font-display text-2xl">Belum ada toko yang buka</h1>
           <p className="max-w-sm text-sm text-muted">
-            Campus tenants are getting set up. Run a food stall?{" "}
+            Tenant kampus sedang bersiap. Punya usaha makanan?{" "}
             <Link href="/signup" className="text-brand-600 hover:underline">
-              Sign up as a tenant
+              Daftar sebagai tenant
             </Link>
             .
           </p>
@@ -50,8 +50,8 @@ export default async function HomePage() {
       <div className="flex items-center gap-3 rounded-2xl bg-ink px-4 py-3 text-sm text-white">
         <Clock className="size-5 shrink-0 text-brand-300" />
         <p>
-          Pre-order for any slot later today. Your food arrives <b>exactly</b> on the slot you
-          pick — no waiting in line.
+          Pesan untuk jam berapa pun hari ini. Makananmu siap <b>tepat</b> di jam yang kamu
+          pilih, tanpa antre.
         </p>
       </div>
 

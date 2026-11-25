@@ -8,7 +8,7 @@ import { getAllTenantsForAdmin, type TenantWithOwner } from "@/lib/tenants";
 export default function AdminPage() {
   return (
     <div className="space-y-6">
-      <h1 className="font-display text-3xl">Tenant approvals</h1>
+      <h1 className="font-display text-3xl">Persetujuan tenant</h1>
       <Suspense fallback={<div className="card h-64 animate-pulse" />}>
         <Approvals />
       </Suspense>
@@ -25,15 +25,15 @@ async function Approvals() {
   return (
     <>
       <section className="space-y-3">
-        <h2 className="font-semibold">Waiting for approval ({pending.length})</h2>
+        <h2 className="font-semibold">Menunggu persetujuan ({pending.length})</h2>
         {pending.length === 0 ? (
-          <p className="card p-5 text-sm text-muted">No shops waiting. 🎉</p>
+          <p className="card p-5 text-sm text-muted">Tidak ada toko yang menunggu. 🎉</p>
         ) : (
           pending.map((t) => <TenantRow key={t.id} tenant={t} />)
         )}
       </section>
       <section className="space-y-3">
-        <h2 className="font-semibold">Approved ({approved.length})</h2>
+        <h2 className="font-semibold">Disetujui ({approved.length})</h2>
         {approved.map((t) => (
           <TenantRow key={t.id} tenant={t} />
         ))}
@@ -53,16 +53,16 @@ function TenantRow({ tenant }: { tenant: TenantWithOwner }) {
         <p className="font-semibold">
           {tenant.name}
           {tenant.is_approved && !tenant.is_active && (
-            <span className="ml-2 rounded bg-zinc-100 px-1.5 py-0.5 text-xs text-muted">closed</span>
+            <span className="ml-2 rounded bg-zinc-100 px-1.5 py-0.5 text-xs text-muted">tutup</span>
           )}
         </p>
         <p className="text-sm text-muted">
-          {[tenant.cuisine, tenant.location].filter(Boolean).join(" · ") || "No details yet"}
+          {[tenant.cuisine, tenant.location].filter(Boolean).join(" · ") || "Belum ada detail"}
         </p>
         <p className="mt-1 text-xs text-muted">
-          Owner: {tenant.owner?.full_name ?? "Unknown"}
-          {tenant.owner?.phone && ` · ${tenant.owner.phone}`} · {options} · every{" "}
-          {tenant.slot_interval_minutes} min, max {tenant.slot_quota}/slot ·{" "}
+          Pemilik: {tenant.owner?.full_name ?? "Tidak diketahui"}
+          {tenant.owner?.phone && ` · ${tenant.owner.phone}`} · {options} · tiap{" "}
+          {tenant.slot_interval_minutes} menit, maks. {tenant.slot_quota}/slot ·{" "}
           {tenant.open_time}–{tenant.close_time}
         </p>
         {tenant.description && <p className="mt-1 text-sm">{tenant.description}</p>}
@@ -70,7 +70,7 @@ function TenantRow({ tenant }: { tenant: TenantWithOwner }) {
       <div className="flex items-center gap-2">
         {tenant.is_approved && (
           <Link href={`/tenants/${tenant.slug}`} className="text-sm text-brand-600 hover:underline">
-            View
+            Lihat
           </Link>
         )}
         <form action={setTenantApproval.bind(null, tenant.id, !tenant.is_approved)}>
@@ -82,7 +82,7 @@ function TenantRow({ tenant }: { tenant: TenantWithOwner }) {
                 : "rounded-lg bg-brand-500 px-3 py-1.5 text-sm font-semibold text-white hover:bg-brand-600"
             }
           >
-            {tenant.is_approved ? "Revoke" : "Approve"}
+            {tenant.is_approved ? "Cabut" : "Setujui"}
           </button>
         </form>
       </div>

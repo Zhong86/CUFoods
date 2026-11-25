@@ -13,7 +13,7 @@ export function CancelOrderButton({ orderId }: { orderId: string }) {
         type="button"
         disabled={pending}
         onClick={() => {
-          if (!confirm("Cancel this order?")) return;
+          if (!confirm("Batalkan pesanan ini?")) return;
           setError(null);
           startTransition(async () => {
             const result = await cancelMyOrder(orderId);
@@ -22,7 +22,7 @@ export function CancelOrderButton({ orderId }: { orderId: string }) {
         }}
         className="text-sm text-red-600 hover:underline disabled:opacity-50"
       >
-        {pending ? "Cancelling…" : "Cancel order"}
+        {pending ? "Membatalkan…" : "Batalkan pesanan"}
       </button>
       {error && <p className="text-xs text-red-600">{error}</p>}
     </div>

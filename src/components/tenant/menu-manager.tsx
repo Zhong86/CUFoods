@@ -27,13 +27,13 @@ export function MenuManager({ tenantId, items }: { tenantId: string; items: Menu
             onClick={() => setEditing("new")}
             className="inline-flex items-center gap-1 rounded-lg bg-brand-500 px-3 py-1.5 text-sm font-semibold text-white hover:bg-brand-600"
           >
-            <Plus className="size-4" /> Add item
+            <Plus className="size-4" /> Tambah menu
           </button>
         </div>
 
         {items.length === 0 ? (
           <p className="card p-6 text-center text-sm text-muted">
-            No items yet. Add your first dish to start taking orders.
+            Belum ada menu. Tambahkan menu pertamamu untuk mulai menerima pesanan.
           </p>
         ) : (
           <ul className="space-y-2">
@@ -60,7 +60,7 @@ export function MenuManager({ tenantId, items }: { tenantId: string; items: Menu
           />
         ) : (
           <p className="card p-6 text-center text-sm text-muted">
-            Select an item to edit, or add a new one.
+            Pilih menu untuk diubah, atau tambah yang baru.
           </p>
         )}
       </aside>
@@ -98,7 +98,7 @@ function MenuRow({
         <p className="truncate font-medium">
           {item.name}
           {!item.is_available && (
-            <span className="ml-2 rounded bg-zinc-100 px-1.5 py-0.5 text-xs text-muted">hidden</span>
+            <span className="ml-2 rounded bg-zinc-100 px-1.5 py-0.5 text-xs text-muted">disembunyikan</span>
           )}
         </p>
         <p className="text-sm text-brand-600">{formatPrice(item.price)}</p>
@@ -106,7 +106,7 @@ function MenuRow({
       </div>
       <div className="flex shrink-0 items-center gap-1">
         <IconButton
-          label={item.is_available ? "Hide from menu" : "Show on menu"}
+          label={item.is_available ? "Sembunyikan dari menu" : "Tampilkan di menu"}
           disabled={pending}
           onClick={() =>
             startTransition(() => setItemAvailable(item.id, !item.is_available))
@@ -114,15 +114,15 @@ function MenuRow({
         >
           {item.is_available ? <Eye className="size-4" /> : <EyeOff className="size-4" />}
         </IconButton>
-        <IconButton label="Edit" disabled={pending} onClick={onEdit}>
+        <IconButton label="Ubah" disabled={pending} onClick={onEdit}>
           <Pencil className="size-4" />
         </IconButton>
         <IconButton
-          label="Delete"
+          label="Hapus"
           disabled={pending}
           danger
           onClick={() => {
-            if (!confirm(`Delete "${item.name}"? This can't be undone.`)) return;
+            if (!confirm(`Hapus "${item.name}"? Ini tidak bisa dibatalkan.`)) return;
             setError(null);
             startTransition(async () => {
               const result = await deleteMenuItem(item.id);
@@ -158,9 +158,9 @@ function ItemEditor({
   return (
     <form action={action} className="card space-y-3 p-5">
       <div className="flex items-center justify-between">
-        <h2 className="font-semibold">{item ? "Edit item" : "New item"}</h2>
+        <h2 className="font-semibold">{item ? "Ubah menu" : "Menu baru"}</h2>
         <button type="button" onClick={onDone} className="text-sm text-muted hover:text-ink">
-          Close
+          Tutup
         </button>
       </div>
       {item && <input type="hidden" name="id" value={item.id} />}
@@ -169,7 +169,7 @@ function ItemEditor({
       <ImageUpload tenantId={tenantId} name={name} initialUrl={v?.image_url ?? item?.image_url ?? null} />
 
       <label className="block text-xs text-muted">
-        Name
+        Nama
         <input
           name="name"
           required
@@ -180,7 +180,7 @@ function ItemEditor({
         />
       </label>
       <label className="block text-xs text-muted">
-        Price (Rp)
+        Harga (Rp)
         <input
           name="price"
           required
@@ -191,18 +191,18 @@ function ItemEditor({
         />
       </label>
       <label className="block text-xs text-muted">
-        Description
+        Deskripsi
         <textarea
           name="description"
           rows={2}
           maxLength={300}
           defaultValue={v?.description ?? item?.description ?? ""}
-          placeholder="Fried rice, egg, chicken satay"
+          placeholder="Nasi goreng, telur, sate ayam"
           className="input mt-1 text-sm text-ink"
         />
       </label>
       <label className="flex items-center justify-between rounded-xl border border-line px-3 py-2 text-sm">
-        <span>Available to order</span>
+        <span>Bisa dipesan</span>
         <input
           type="checkbox"
           checked={available}
@@ -212,7 +212,7 @@ function ItemEditor({
       </label>
 
       <FormAlert state={state} />
-      <SubmitButton pending={pending}>{item ? "Save changes" : "Add to menu"}</SubmitButton>
+      <SubmitButton pending={pending}>{item ? "Simpan perubahan" : "Tambah ke menu"}</SubmitButton>
     </form>
   );
 }
@@ -226,7 +226,7 @@ function SavedNotice({ message, onDone }: { message: string; onDone: () => void 
         onClick={onDone}
         className="text-sm text-brand-600 hover:underline"
       >
-        Done
+        Selesai
       </button>
     </div>
   );

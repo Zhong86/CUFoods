@@ -17,20 +17,31 @@ export interface PlaceOrderInput {
 
 const FULFILLMENTS: Fulfillment[] = ["dine_in", "pickup", "delivery"];
 
-// place_order raises these; reword the ones students are likely to hit.
+// place_order raises these in English; show them in Indonesian.
 const FRIENDLIER: Record<string, string> = {
-  "This slot is full": "That time slot just filled up. Please pick another time.",
-  "This slot is no longer available": "That time has passed. Please pick a later slot.",
-  "A menu item is no longer available":
-    "One of your items is no longer available. Please review your cart.",
-  "Tenant not found": "This shop isn't taking orders right now.",
+  "This slot is full": "Slot itu baru saja penuh. Silakan pilih jam lain.",
+  "This slot is no longer available": "Jam itu sudah lewat. Silakan pilih slot berikutnya.",
+  "A menu item is no longer available": "Ada menu yang sudah tidak tersedia. Periksa keranjangmu.",
+  "Tenant not found": "Toko ini sedang tidak menerima pesanan.",
+  "Delivery address is required": "Isi lokasi pengantaran.",
+  "Orders can only be scheduled for today": "Pesanan hanya bisa untuk hari ini.",
+  "Invalid time slot": "Jam yang dipilih tidak valid. Silakan pilih ulang.",
+  "Order is empty": "Keranjangmu kosong.",
+  "Invalid quantity": "Jumlah pesanan tidak valid.",
 };
+
+function translate(message: string) {
+  if (message.startsWith("This tenant does not offer")) {
+    return "Toko ini tidak menyediakan pilihan pesanan tersebut.";
+  }
+  return FRIENDLIER[message] ?? "Pesanan gagal dibuat. Silakan coba lagi.";
+}
 
 export async function placeOrder(
   input: PlaceOrderInput,
 ): Promise<{ orderId?: string; error?: string }> {
   const user = await getCurrentUser();
-  if (!user) return { error: "Please log in to place your order." };
+  if (!user) return { error: "Silakan masuk untuk memesan." };
 
   // The client is untrusted: re-check the shape here; the database checks the rest.
   const validItems =
@@ -47,7 +58,7 @@ export async function placeOrder(
     input.slotMinutes < 0 ||
     input.slotMinutes >= 24 * 60
   ) {
-    return { error: "Something is wrong with your order. Please review it and try again." };
+    return { error: "Ada yang salah dengan pesananmu. Periksa lalu coba lagi." };
   }
 
   const supabase = await createClient();
@@ -59,7 +70,7 @@ export async function placeOrder(
     p_delivery_address: input.deliveryAddress.trim().slice(0, 200) || null,
     p_notes: input.notes.trim().slice(0, 300) || null,
   });
-  if (error) return { error: FRIENDLIER[error.message] ?? error.message };
+  if (error) return { error: translate(error.message) };
 
   revalidatePath("/orders");
   return { orderId: data as string };

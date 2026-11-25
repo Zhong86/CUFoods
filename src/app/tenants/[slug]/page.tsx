@@ -1,6 +1,8 @@
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
-import { MapPin } from "lucide-react";
+import { MapPin, Navigation } from "lucide-react";
+import { ShopMap } from "@/components/map";
+import { googleMapsUrl } from "@/lib/geocode";
 import { FoodImage } from "@/components/food-image";
 import { MenuItemCard } from "@/components/menu-item-card";
 import { OrderPanel } from "@/components/order-panel";
@@ -65,9 +67,32 @@ async function TenantContent({ params }: Pick<PageProps<"/tenants/[slug]">, "par
 
         {tenant.description && <p className="text-muted">{tenant.description}</p>}
 
+        {tenant.latitude != null && tenant.longitude != null && (
+          <section className="card grid gap-3 p-3 sm:grid-cols-[1fr_220px]">
+            <ShopMap latitude={tenant.latitude} longitude={tenant.longitude} />
+            <div className="flex flex-col justify-center gap-2 text-sm">
+              <p className="inline-flex gap-1.5">
+                <MapPin className="mt-0.5 size-4 shrink-0 text-brand-600" />
+                <span>
+                  {tenant.location && <span className="block font-medium">{tenant.location}</span>}
+                  {tenant.address && <span className="text-muted">{tenant.address}</span>}
+                </span>
+              </p>
+              <a
+                href={googleMapsUrl(tenant.latitude, tenant.longitude)}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-line px-3 py-2 font-medium hover:border-brand-500"
+              >
+                <Navigation className="size-4" /> Buka di Google Maps
+              </a>
+            </div>
+          </section>
+        )}
+
         {menu.length === 0 && (
           <p className="card p-6 text-center text-sm text-muted">
-            This shop hasn&apos;t added any dishes yet.
+            Toko ini belum menambahkan menu.
           </p>
         )}
         <div className="grid gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-3">

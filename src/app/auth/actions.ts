@@ -16,7 +16,7 @@ export interface FormState {
 }
 
 const NOT_CONFIGURED: FormState = {
-  error: "Supabase isn't connected yet. Add your keys to .env.local and restart the dev server.",
+  error: "Supabase belum terhubung. Isi kunci di .env lalu jalankan ulang server.",
 };
 
 const MIN_PASSWORD = 8;
@@ -48,8 +48,8 @@ export async function login(_prev: FormState, formData: FormData): Promise<FormS
       values,
       error:
         error.code === "email_not_confirmed"
-          ? "Please confirm your email first. Check your inbox for the link."
-          : "Wrong email or password.",
+          ? "Konfirmasi emailmu dulu. Cek kotak masuk untuk link-nya."
+          : "Email atau kata sandi salah.",
     };
   }
 
@@ -65,9 +65,9 @@ export async function signup(_prev: FormState, formData: FormData): Promise<Form
   const role = field(formData, "role") === "tenant" ? "tenant" : "student";
   const values = { full_name: fullName, email, role };
 
-  if (!fullName) return { values, error: "Please enter your name." };
+  if (!fullName) return { values, error: "Isi namamu." };
   if (password.length < MIN_PASSWORD) {
-    return { values, error: `Password must be at least ${MIN_PASSWORD} characters.` };
+    return { values, error: `Kata sandi minimal ${MIN_PASSWORD} karakter.` };
   }
 
   const next = role === "tenant" ? "/dashboard" : "/";
@@ -89,7 +89,7 @@ export async function signup(_prev: FormState, formData: FormData): Promise<Form
   }
 
   return {
-    message: `We sent a confirmation link to ${email}. Open it to activate your account.`,
+    message: `Kami mengirim link konfirmasi ke ${email}. Buka link itu untuk mengaktifkan akunmu.`,
   };
 }
 
@@ -113,19 +113,19 @@ export async function requestPasswordReset(
     redirectTo: `${await siteUrl()}/auth/confirm?next=/account/reset-password`,
   });
   // Same answer whether or not the account exists, so emails can't be probed.
-  return { message: `If ${email} has an account, a reset link is on its way.` };
+  return { message: `Jika ${email} terdaftar, link atur ulang sedang dikirim.` };
 }
 
 export async function updatePassword(_prev: FormState, formData: FormData): Promise<FormState> {
   if (!(await getCurrentUser())) {
-    return { error: "Your reset link has expired. Request a new one." };
+    return { error: "Link atur ulang sudah kedaluwarsa. Minta link baru." };
   }
   const password = String(formData.get("password") ?? "");
   if (password.length < MIN_PASSWORD) {
-    return { error: `Password must be at least ${MIN_PASSWORD} characters.` };
+    return { error: `Kata sandi minimal ${MIN_PASSWORD} karakter.` };
   }
   if (password !== String(formData.get("confirm") ?? "")) {
-    return { error: "Passwords don't match." };
+    return { error: "Kata sandi tidak sama." };
   }
 
   const supabase = await createClient();
@@ -141,7 +141,7 @@ export async function updateProfile(_prev: FormState, formData: FormData): Promi
   const fullName = field(formData, "full_name");
   const phone = field(formData, "phone");
   const values = { full_name: fullName, phone };
-  if (!fullName) return { values, error: "Name can't be empty." };
+  if (!fullName) return { values, error: "Nama tidak boleh kosong." };
 
   const supabase = await createClient();
   const { error } = await supabase
@@ -151,5 +151,5 @@ export async function updateProfile(_prev: FormState, formData: FormData): Promi
   if (error) return { values, error: error.message };
 
   revalidatePath("/", "layout");
-  return { values, message: "Saved." };
+  return { values, message: "Tersimpan." };
 }

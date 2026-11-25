@@ -40,7 +40,7 @@ export function LiveOrders({ filter }: { filter: string }) {
           connected ? "animate-pulse bg-green-500" : "bg-zinc-300",
         )}
       />
-      {connected ? "Live" : "Connecting…"}
+      {connected ? "Langsung" : "Menghubungkan…"}
     </span>
   );
 }

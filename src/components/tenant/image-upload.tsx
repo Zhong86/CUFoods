@@ -29,8 +29,8 @@ export function ImageUpload({
 
   async function upload(file: File) {
     setError(null);
-    if (!file.type.startsWith("image/")) return setError("Choose an image file.");
-    if (file.size > MAX_INPUT_BYTES) return setError("That photo is too large (max 15 MB).");
+    if (!file.type.startsWith("image/")) return setError("Pilih file gambar.");
+    if (file.size > MAX_INPUT_BYTES) return setError("Foto terlalu besar (maks. 15 MB).");
 
     setBusy(true);
     try {
@@ -44,7 +44,7 @@ export function ImageUpload({
       if (uploadError) throw uploadError;
       setUrl(supabase.storage.from(MENU_BUCKET).getPublicUrl(path).data.publicUrl);
     } catch {
-      setError("Upload failed. Try again.");
+      setError("Gagal mengunggah. Coba lagi.");
     } finally {
       setBusy(false);
       if (input.current) input.current.value = "";
@@ -64,7 +64,7 @@ export function ImageUpload({
           <FoodImage src={url} name={name || "photo"} className="size-full" />
           <span className="absolute inset-0 flex flex-col items-center justify-center gap-1 bg-black/0 text-sm font-medium text-white opacity-0 transition group-hover:bg-black/40 group-hover:opacity-100">
             <ImagePlus className="size-6" />
-            {url ? "Change photo" : "Add photo"}
+            {url ? "Ganti foto" : "Tambah foto"}
           </span>
           {busy && (
             <span className="absolute inset-0 grid place-items-center bg-white/70">
@@ -75,7 +75,7 @@ export function ImageUpload({
         {url && !busy && (
           <button
             type="button"
-            aria-label="Remove photo"
+            aria-label="Hapus foto"
             onClick={() => setUrl(null)}
             className="absolute top-2 right-2 grid size-7 place-items-center rounded-full bg-white/90 shadow hover:bg-white"
           >
@@ -93,7 +93,7 @@ export function ImageUpload({
       {error ? (
         <p className="mt-1 text-xs text-red-600">{error}</p>
       ) : (
-        <p className="mt-1 text-xs text-muted">Tap to upload. We resize it for you.</p>
+        <p className="mt-1 text-xs text-muted">Ketuk untuk mengunggah. Ukurannya kami sesuaikan otomatis.</p>
       )}
     </div>
   );

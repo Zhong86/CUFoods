@@ -17,14 +17,14 @@ export function parseMenuItem(
   const price = Number(String(fd.get("price") ?? "").replace(/\D/g, ""));
   const imageUrl = String(fd.get("image_url") ?? "").trim();
 
-  if (name.length < 2) return { ok: false, error: "Item name is too short." };
-  if (name.length > 80) return { ok: false, error: "Item name is too long." };
+  if (name.length < 2) return { ok: false, error: "Nama menu terlalu pendek." };
+  if (name.length > 80) return { ok: false, error: "Nama menu terlalu panjang." };
   if (!Number.isInteger(price) || price < 0 || price > MAX_PRICE) {
-    return { ok: false, error: "Enter a valid price in Rupiah." };
+    return { ok: false, error: "Masukkan harga yang valid dalam Rupiah." };
   }
   // only accept photos uploaded to this tenant's own storage folder
   if (imageUrl && !imageUrl.startsWith(tenantImagePrefix(tenantId))) {
-    return { ok: false, error: "Upload the photo again." };
+    return { ok: false, error: "Unggah ulang fotonya." };
   }
 
   return {

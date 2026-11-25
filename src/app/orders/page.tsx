@@ -30,29 +30,29 @@ async function Orders({ searchParams }: Pick<PageProps<"/orders">, "searchParams
   return (
     <>
       <div className="flex items-end justify-between">
-        <h1 className="font-display text-3xl">My orders</h1>
+        <h1 className="font-display text-3xl">Pesanan saya</h1>
         <LiveOrders filter={`student_id=eq.${user.id}`} />
       </div>
 
       {placed && (
         <p role="status" className="flex items-center gap-2 rounded-lg bg-green-50 p-3 text-sm text-green-800">
           <CheckCircle2 className="size-5 shrink-0" />
-          Order placed! The tenant will confirm it shortly.
+          Pesanan dibuat! Tenant akan segera mengonfirmasi.
         </p>
       )}
 
       {orders.length === 0 ? (
         <div className="card p-8 text-center">
-          <p className="text-muted">You haven&apos;t ordered anything yet.</p>
+          <p className="text-muted">Kamu belum pernah memesan.</p>
           <Link href="/" className="mt-3 inline-block text-brand-600 hover:underline">
-            Find something to eat
+            Cari makanan
           </Link>
         </div>
       ) : (
         <>
           {active.length > 0 && (
             <section className="space-y-3">
-              <h2 className="font-semibold">Active</h2>
+              <h2 className="font-semibold">Aktif</h2>
               {active.map((o) => (
                 <OrderCard key={o.id} order={o} highlight={o.id === placed} />
               ))}
@@ -60,7 +60,7 @@ async function Orders({ searchParams }: Pick<PageProps<"/orders">, "searchParams
           )}
           {past.length > 0 && (
             <section className="space-y-3">
-              <h2 className="font-semibold text-muted">Past orders</h2>
+              <h2 className="font-semibold text-muted">Riwayat pesanan</h2>
               {past.map((o) => (
                 <OrderCard key={o.id} order={o} />
               ))}
@@ -72,7 +72,7 @@ async function Orders({ searchParams }: Pick<PageProps<"/orders">, "searchParams
   );
 }
 
-const dateFormat = new Intl.DateTimeFormat("en-GB", {
+const dateFormat = new Intl.DateTimeFormat("id-ID", {
   timeZone: TIME_ZONE,
   weekday: "short",
   day: "numeric",
@@ -82,7 +82,7 @@ const dateFormat = new Intl.DateTimeFormat("en-GB", {
 function OrderCard({ order, highlight }: { order: StudentOrder; highlight?: boolean }) {
   const slot = new Date(order.slot_at);
   const isToday = todayInJakarta(slot) === todayInJakarta();
-  const when = `${isToday ? "Today" : dateFormat.format(slot)}, ${formatSlot(minutesInJakarta(slot))} WIB`;
+  const when = `${isToday ? "Hari ini" : dateFormat.format(slot)}, ${formatSlot(minutesInJakarta(slot))} WIB`;
   const option = FULFILLMENT_OPTIONS.find((f) => f.value === order.fulfillment)?.label;
   const step = PROGRESS.indexOf(order.status);
 
@@ -95,7 +95,7 @@ function OrderCard({ order, highlight }: { order: StudentOrder; highlight?: bool
               {order.tenant.name}
             </Link>
           ) : (
-            <p className="font-semibold">Shop</p>
+            <p className="font-semibold">Toko</p>
           )}
           <p className="text-sm text-muted">
             {option} · {when}
@@ -105,7 +105,7 @@ function OrderCard({ order, highlight }: { order: StudentOrder; highlight?: bool
       </div>
 
       {isActive(order.status) && (
-        <ol className="flex gap-1" aria-label="Order progress">
+        <ol className="flex gap-1" aria-label="Progres pesanan">
           {PROGRESS.slice(0, -1).map((s, i) => (
             <li
               key={s}
@@ -128,8 +128,8 @@ function OrderCard({ order, highlight }: { order: StudentOrder; highlight?: bool
 
       <div className="flex items-end justify-between gap-3 border-t border-line pt-3 text-sm">
         <div className="min-w-0 text-muted">
-          {order.delivery_address && <p className="truncate">To: {order.delivery_address}</p>}
-          {order.notes && <p className="truncate">Note: {order.notes}</p>}
+          {order.delivery_address && <p className="truncate">Antar ke: {order.delivery_address}</p>}
+          {order.notes && <p className="truncate">Catatan: {order.notes}</p>}
           <p className="font-semibold text-ink">Total {formatPrice(order.total)}</p>
         </div>
         {order.status === "pending" && <CancelOrderButton orderId={order.id} />}

@@ -99,6 +99,18 @@ insert into public.tenants (
    'Nasi, mie and soto like at home.', 'Food Court, stall 5', 0, 0,
    '08:00', '17:00', 30, 15, 30, true, true, true, 4000, true, false);
 
+-- map pins around Universitas Ciputra Surabaya
+update public.tenants t set latitude = v.lat, longitude = v.lng,
+  address = 'Universitas Ciputra, CitraLand CBD Boulevard, Surabaya, Jawa Timur'
+from (values
+  ('d0000000-0000-4000-8000-000000000001'::uuid, -7.28560, 112.63230),
+  ('d0000000-0000-4000-8000-000000000002', -7.28572, 112.63241),
+  ('d0000000-0000-4000-8000-000000000003', -7.28535, 112.63205),
+  ('d0000000-0000-4000-8000-000000000004', -7.28598, 112.63262),
+  ('d0000000-0000-4000-8000-000000000005', -7.28566, 112.63219)
+) as v(id, lat, lng)
+where t.id = v.id;
+
 -- ---------------------------------------------------------------------------
 -- Menus (no photos: the app shows placeholders until tenants upload some)
 -- ---------------------------------------------------------------------------

@@ -7,7 +7,7 @@ import { login, type FormState } from "@/app/auth/actions";
 import { AuthCard, Field, FormAlert, SubmitButton } from "./form-ui";
 
 const LINK_ERROR: FormState = {
-  error: "That link is invalid or has expired. Log in or request a new one.",
+  error: "Link tidak valid atau sudah kedaluwarsa. Masuk atau minta link baru.",
 };
 
 export function LoginForm() {
@@ -20,16 +20,16 @@ export function LoginForm() {
 
   return (
     <AuthCard
-      title="Welcome back"
-      subtitle="Log in to order from campus tenants."
+      title="Selamat datang kembali"
+      subtitle="Masuk untuk memesan dari tenant kampus."
       footer={
         <>
-          New to CU Foods?{" "}
+          Belum punya akun?{" "}
           <Link
             href={`/signup${next !== "/" ? `?next=${encodeURIComponent(next)}` : ""}`}
             className="text-brand-600 hover:underline"
           >
-            Sign up
+            Daftar
           </Link>
         </>
       }
@@ -45,13 +45,13 @@ export function LoginForm() {
           required
           defaultValue={state.values?.email}
         />
-        <Field label="Password" name="password" type="password" autoComplete="current-password" required />
+        <Field label="Kata sandi" name="password" type="password" autoComplete="current-password" required />
         <div className="text-right text-xs">
           <Link href="/forgot-password" className="text-brand-600 hover:underline">
-            Forgot password?
+            Lupa kata sandi?
           </Link>
         </div>
-        <SubmitButton pending={pending}>Log in</SubmitButton>
+        <SubmitButton pending={pending}>Masuk</SubmitButton>
       </form>
     </AuthCard>
   );

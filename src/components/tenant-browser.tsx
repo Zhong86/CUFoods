@@ -53,13 +53,13 @@ export function TenantBrowser({ tenants }: { tenants: TenantSummary[] }) {
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search restaurants, cuisines…"
+            placeholder="Cari tenant atau jenis masakan…"
             className="w-full bg-transparent text-sm outline-none"
           />
         </label>
         <div className="flex flex-wrap items-center gap-2">
           <label className="flex items-center gap-2 text-sm">
-            <span className="text-muted">Max</span>
+            <span className="text-muted">Maks.</span>
             <input
               inputMode="numeric"
               value={maxPrice}
@@ -72,12 +72,12 @@ export function TenantBrowser({ tenants }: { tenants: TenantSummary[] }) {
             value={sort}
             onChange={(e) => setSort(e.target.value as Sort)}
             className="rounded-lg bg-brand-500 px-3 py-1.5 text-sm font-semibold text-white"
-            aria-label="Sort by"
+            aria-label="Urutkan"
           >
-            <option value="rating">Sort: Rating</option>
-            <option value="price_asc">Price: Low → High</option>
-            <option value="price_desc">Price: High → Low</option>
-            <option value="name">Name</option>
+            <option value="rating">Urutkan: Rating</option>
+            <option value="price_asc">Harga: Termurah</option>
+            <option value="price_desc">Harga: Termahal</option>
+            <option value="name">Nama</option>
           </select>
         </div>
       </div>
@@ -115,7 +115,7 @@ export function TenantBrowser({ tenants }: { tenants: TenantSummary[] }) {
               <div className="mt-1 flex items-center justify-between">
                 <StarRating rating={tenant.rating} />
                 <span className="text-[11px] text-muted">
-                  every {tenant.slot_interval_minutes}m
+                  tiap {tenant.slot_interval_minutes} mnt
                 </span>
               </div>
               <div className="mt-2 flex flex-wrap gap-1">
@@ -130,7 +130,7 @@ export function TenantBrowser({ tenants }: { tenants: TenantSummary[] }) {
         ))}
       </div>
       {visible.length === 0 && (
-        <p className="py-12 text-center text-muted">No tenants match your filters.</p>
+        <p className="py-12 text-center text-muted">Tidak ada tenant yang cocok dengan filter.</p>
       )}
     </div>
   );

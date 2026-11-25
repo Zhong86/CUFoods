@@ -1,8 +1,8 @@
 // Data access layer for the signed-in user. Server-only: reads the auth cookie,
 // so components calling it must sit inside <Suspense>.
 import { cache } from "react";
-import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { connection } from "next/server";
 import type { Role } from "./types";
 import { createClient } from "./supabase/server";
 import { isSupabaseConfigured } from "./supabase/config";
@@ -16,8 +16,9 @@ export interface CurrentUser {
 }
 
 export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
-  // read the request even when unconfigured, so pages using this never prerender a guest view
-  await cookies();
+  // Request-time only: the Supabase client compares the token expiry with Date.now(),
+  // which Next can't prerender or prefetch. Also keeps pages from prerendering a guest view.
+  await connection();
   if (!isSupabaseConfigured) return null;
 
   const supabase = await createClient();

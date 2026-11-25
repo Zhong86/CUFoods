@@ -5,6 +5,7 @@ import clsx from "clsx";
 import type { Fulfillment } from "@/lib/types";
 import { FULFILLMENT_OPTIONS, offeredFulfillments } from "@/lib/scheduling";
 import { SLOT_INTERVALS, slugify, type ShopProfile, type ShopSettings } from "@/lib/tenant-form";
+import { LocationPicker } from "../map";
 
 const OFFER_KEY: Record<Fulfillment, "offers_dine_in" | "offers_pickup" | "offers_delivery"> = {
   dine_in: "offers_dine_in",
@@ -24,26 +25,30 @@ export const DEFAULT_SETTINGS: ShopSettings = {
   delivery_fee: 5000,
 };
 
-/** Name, link, cuisine, location, description. Uncontrolled except the auto-filled link. */
+/** Name, link, cuisine, map location, description. Uncontrolled except the auto-filled link. */
 export function ProfileFields({ initial }: { initial?: Partial<ShopProfile> }) {
   const [name, setName] = useState(initial?.name ?? "");
   // follow the name until the tenant edits the link themselves
   const [slug, setSlug] = useState(initial?.slug ?? "");
   const [slugTouched, setSlugTouched] = useState(Boolean(initial?.slug));
   const shownSlug = slugTouched ? slug : slugify(name);
+  const pinned =
+    initial?.latitude != null && initial?.longitude != null
+      ? { latitude: initial.latitude, longitude: initial.longitude, address: initial.address ?? "" }
+      : null;
 
   return (
     <div className="space-y-3">
       <TextInput
-        label="Shop name"
+        label="Nama toko"
         name="name"
         required
         value={name}
         onChange={(e) => setName(e.target.value)}
-        placeholder="e.g. Warung Bu Sri"
+        placeholder="contoh: Warung Bu Sri"
       />
       <label className="block text-xs text-muted">
-        Shop link
+        Link toko
         <div className="input mt-1 flex items-center gap-0 p-0 text-sm text-ink">
           <span className="pl-3 whitespace-nowrap text-muted">/tenants/</span>
           <input
@@ -59,28 +64,32 @@ export function ProfileFields({ initial }: { initial?: Partial<ShopProfile> }) {
           />
         </div>
       </label>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <TextInput
-          label="Cuisine"
-          name="cuisine"
-          defaultValue={initial?.cuisine}
-          placeholder="Indonesian, Japanese…"
-        />
-        <TextInput
-          label="Location"
-          name="location"
-          defaultValue={initial?.location ?? ""}
-          placeholder="Food court, stall 4"
-        />
+      <TextInput
+        label="Jenis masakan"
+        name="cuisine"
+        defaultValue={initial?.cuisine}
+        placeholder="Indonesia, Jepang, Kopi…"
+      />
+      <div className="block text-xs text-muted">
+        <span className="mb-1 block">Lokasi toko di peta</span>
+        <div className="text-ink">
+          <LocationPicker initial={pinned} />
+        </div>
       </div>
+      <TextInput
+        label="Detail lokasi (opsional)"
+        name="location"
+        defaultValue={initial?.location ?? ""}
+        placeholder="contoh: Food court lantai 1, stan 4"
+      />
       <label className="block text-xs text-muted">
-        Description
+        Deskripsi
         <textarea
           name="description"
           rows={2}
           maxLength={500}
           defaultValue={initial?.description ?? ""}
-          placeholder="What makes your food special?"
+          placeholder="Apa yang spesial dari makananmu?"
           className="input mt-1 text-sm text-ink"
         />
       </label>
@@ -111,8 +120,8 @@ export function SettingsFields({
       ))}
 
       <fieldset>
-        <legend className="font-semibold">Order options</legend>
-        <p className="mb-2 text-xs text-muted">Offer at least one.</p>
+        <legend className="font-semibold">Pilihan pesanan</legend>
+        <p className="mb-2 text-xs text-muted">Pilih minimal satu.</p>
         <div className="grid gap-2">
           {FULFILLMENT_OPTIONS.map(({ value: option, label }) => {
             const checked = offered.includes(option);
@@ -131,7 +140,7 @@ export function SettingsFields({
                   className="size-4 accent-brand-500"
                   checked={checked}
                   disabled={isLast}
-                  title={isLast ? "At least one option is required" : undefined}
+                  title={isLast ? "Minimal satu pilihan harus aktif" : undefined}
                   onChange={(e) => set(OFFER_KEY[option], e.target.checked)}
                 />
               </label>
@@ -141,28 +150,28 @@ export function SettingsFields({
       </fieldset>
 
       <fieldset className="grid grid-cols-2 gap-3">
-        <legend className="col-span-2 mb-2 font-semibold">Opening hours (WIB)</legend>
+        <legend className="col-span-2 mb-2 font-semibold">Jam buka (WIB)</legend>
         <TextInput
-          label="Opens"
+          label="Buka"
           type="time"
           value={value.open_time}
           onChange={(e) => set("open_time", e.target.value)}
         />
         <TextInput
-          label="Closes"
+          label="Tutup"
           type="time"
           value={value.close_time}
           onChange={(e) => set("close_time", e.target.value)}
         />
         {!hoursValid && (
-          <p className="col-span-2 text-xs text-red-600">Closing time must be after opening.</p>
+          <p className="col-span-2 text-xs text-red-600">Jam tutup harus setelah jam buka.</p>
         )}
       </fieldset>
 
       <fieldset className="grid grid-cols-2 gap-3">
-        <legend className="col-span-2 mb-2 font-semibold">Delivery cycle</legend>
+        <legend className="col-span-2 mb-2 font-semibold">Siklus pesanan</legend>
         <label className="block text-xs text-muted">
-          Every
+          Setiap
           <select
             value={value.slot_interval_minutes}
             onChange={(e) => set("slot_interval_minutes", Number(e.target.value))}
@@ -170,20 +179,20 @@ export function SettingsFields({
           >
             {SLOT_INTERVALS.map((i) => (
               <option key={i} value={i}>
-                {i} minutes
+                {i} menit
               </option>
             ))}
           </select>
         </label>
         <TextInput
-          label="Max orders / slot"
+          label="Maks. pesanan / slot"
           type="number"
           min={1}
           value={value.slot_quota}
           onChange={(e) => set("slot_quota", Math.max(1, Number(e.target.value)))}
         />
         <TextInput
-          label="Min. lead time (min)"
+          label="Min. waktu siap (menit)"
           type="number"
           min={0}
           step={5}
@@ -191,7 +200,7 @@ export function SettingsFields({
           onChange={(e) => set("lead_time_minutes", Math.max(0, Number(e.target.value)))}
         />
         <TextInput
-          label="Delivery fee (Rp)"
+          label="Ongkos antar (Rp)"
           type="number"
           min={0}
           step={1000}

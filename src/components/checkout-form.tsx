@@ -23,9 +23,9 @@ export function CheckoutForm({ loggedIn, hasPhone }: { loggedIn: boolean; hasPho
   if (!cart.tenant || cart.lines.length === 0) {
     return (
       <div className="card mx-auto max-w-md p-8 text-center">
-        <p className="text-muted">Your cart is empty.</p>
+        <p className="text-muted">Keranjangmu kosong.</p>
         <Link href="/" className="mt-4 inline-block text-brand-600 hover:underline">
-          Browse tenants
+          Lihat tenant
         </Link>
       </div>
     );
@@ -56,7 +56,7 @@ export function CheckoutForm({ loggedIn, hasPhone }: { loggedIn: boolean; hasPho
         notes,
       });
       if (result.error || !result.orderId) {
-        setError(result.error ?? "Something went wrong. Please try again.");
+        setError(result.error ?? "Terjadi kesalahan. Silakan coba lagi.");
         return;
       }
       cart.clear();
@@ -66,25 +66,25 @@ export function CheckoutForm({ loggedIn, hasPhone }: { loggedIn: boolean; hasPho
 
   return (
     <div className="mx-auto max-w-xl space-y-4">
-      <h1 className="font-display text-3xl">Checkout</h1>
+      <h1 className="font-display text-3xl">Pembayaran</h1>
 
       <section className="card space-y-2 p-4 text-sm">
         <Row label="Tenant" value={tenant.name} />
         <Row
-          label="Order option"
+          label="Pilihan pesanan"
           value={FULFILLMENT_OPTIONS.find((o) => o.value === cart.fulfillment)?.label ?? "—"}
         />
         <Row
-          label="Arrives at"
-          value={cart.slotMinutes !== null ? `${formatSlot(cart.slotMinutes)} WIB today` : "—"}
+          label="Siap pukul"
+          value={cart.slotMinutes !== null ? `${formatSlot(cart.slotMinutes)} WIB hari ini` : "—"}
         />
         {slotPassed && (
           <p className="rounded-lg bg-amber-50 p-2 text-amber-900">
-            That time has passed. Pick a later slot.
+            Jam itu sudah lewat. Pilih slot berikutnya.
           </p>
         )}
         <Link href={`/tenants/${tenant.slug}`} className="inline-block text-brand-600 hover:underline">
-          Change
+          Ubah
         </Link>
       </section>
 
@@ -101,43 +101,43 @@ export function CheckoutForm({ loggedIn, hasPhone }: { loggedIn: boolean; hasPho
         </ul>
         <div className="mt-3 space-y-1 border-t border-line pt-3 text-sm">
           <Row label="Subtotal" value={formatPrice(cart.subtotal)} />
-          {cart.deliveryFee > 0 && <Row label="Delivery" value={formatPrice(cart.deliveryFee)} />}
+          {cart.deliveryFee > 0 && <Row label="Ongkos antar" value={formatPrice(cart.deliveryFee)} />}
           <Row label="Total" value={formatPrice(cart.total)} bold />
         </div>
-        <p className="mt-2 text-xs text-muted">Pay the tenant when you receive your food.</p>
+        <p className="mt-2 text-xs text-muted">Bayar langsung ke tenant saat menerima makanan.</p>
       </section>
 
       <section className="card space-y-3 p-4">
         {needsAddress && (
           <label className="block text-sm">
-            <span className="font-medium">Delivery location</span>
+            <span className="font-medium">Lokasi pengantaran</span>
             <input
               value={address}
               onChange={(e) => setAddress(e.target.value)}
               maxLength={200}
-              placeholder="e.g. Building B, Room 302"
+              placeholder="contoh: Gedung B, Ruang 302"
               className="input mt-1"
             />
           </label>
         )}
         <label className="block text-sm">
-          <span className="font-medium">Notes for the tenant</span>
+          <span className="font-medium">Catatan untuk tenant</span>
           <textarea
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
             rows={2}
             maxLength={300}
-            placeholder="No chilli, extra sauce…"
+            placeholder="Tanpa cabai, saus ekstra…"
             className="input mt-1"
           />
         </label>
         {loggedIn && !hasPhone && (
           <p className="text-xs text-muted">
-            Tip:{" "}
+            Tips:{" "}
             <Link href="/account" className="text-brand-600 hover:underline">
-              add your WhatsApp number
+              tambahkan nomor WhatsApp-mu
             </Link>{" "}
-            so the tenant can reach you.
+            agar tenant bisa menghubungimu.
           </p>
         )}
       </section>
@@ -146,7 +146,7 @@ export function CheckoutForm({ loggedIn, hasPhone }: { loggedIn: boolean; hasPho
         <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">
           {error}{" "}
           <Link href={`/tenants/${tenant.slug}`} className="font-medium underline">
-            Back to {tenant.name}
+            Kembali ke {tenant.name}
           </Link>
         </p>
       )}
@@ -158,7 +158,7 @@ export function CheckoutForm({ loggedIn, hasPhone }: { loggedIn: boolean; hasPho
           onClick={submit}
           className="flex w-full items-center justify-between rounded-xl bg-brand-500 px-4 py-3 font-semibold text-white hover:bg-brand-600 disabled:bg-brand-300"
         >
-          <span>{pending ? "Placing order…" : "Place Order"}</span>
+          <span>{pending ? "Memesan…" : "Pesan Sekarang"}</span>
           <span>{formatPrice(cart.total)}</span>
         </button>
       ) : (
@@ -166,7 +166,7 @@ export function CheckoutForm({ loggedIn, hasPhone }: { loggedIn: boolean; hasPho
           href="/login?next=/checkout"
           className="flex w-full items-center justify-center rounded-xl bg-brand-500 px-4 py-3 font-semibold text-white hover:bg-brand-600"
         >
-          Log in to place your order
+          Masuk untuk memesan
         </Link>
       )}
     </div>

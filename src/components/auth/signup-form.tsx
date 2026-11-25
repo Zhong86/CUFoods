@@ -8,8 +8,8 @@ import { signup } from "@/app/auth/actions";
 import { AuthCard, Field, FormAlert, SubmitButton } from "./form-ui";
 
 const ROLES = [
-  { value: "student", label: "Student", hint: "Order food", Icon: GraduationCap },
-  { value: "tenant", label: "Tenant", hint: "Sell food", Icon: Store },
+  { value: "student", label: "Mahasiswa", hint: "Pesan makanan", Icon: GraduationCap },
+  { value: "tenant", label: "Tenant", hint: "Jual makanan", Icon: Store },
 ] as const;
 
 export function SignupForm() {
@@ -18,11 +18,11 @@ export function SignupForm() {
   // after a successful sign-up only the "check your email" message is shown
   if (state.message) {
     return (
-      <AuthCard title="Check your email">
+      <AuthCard title="Cek emailmu">
         <FormAlert state={state} />
         <p className="mt-4 text-center text-sm">
           <Link href="/login" className="text-brand-600 hover:underline">
-            Back to login
+            Kembali ke halaman masuk
           </Link>
         </p>
       </AuthCard>
@@ -31,12 +31,12 @@ export function SignupForm() {
 
   return (
     <AuthCard
-      title="Create an account"
+      title="Buat akun"
       footer={
         <>
-          Already have an account?{" "}
+          Sudah punya akun?{" "}
           <Link href="/login" className="text-brand-600 hover:underline">
-            Log in
+            Masuk
           </Link>
         </>
       }
@@ -44,7 +44,7 @@ export function SignupForm() {
       <form action={action} className="space-y-3">
         <FormAlert state={state} />
         <fieldset>
-          <legend className="mb-1 text-sm font-medium">I am a…</legend>
+          <legend className="mb-1 text-sm font-medium">Saya seorang…</legend>
           <div className="grid grid-cols-2 gap-2">
             {ROLES.map(({ value, label, hint, Icon }) => (
               <label key={value} className="cursor-pointer">
@@ -70,7 +70,7 @@ export function SignupForm() {
           </div>
         </fieldset>
         <Field
-          label="Full name"
+          label="Nama lengkap"
           name="full_name"
           autoComplete="name"
           required
@@ -85,18 +85,18 @@ export function SignupForm() {
           defaultValue={state.values?.email}
         />
         <Field
-          label="Password"
+          label="Kata sandi"
           name="password"
           type="password"
           autoComplete="new-password"
           minLength={8}
           required
-          hint="At least 8 characters."
+          hint="Minimal 8 karakter."
         />
         <p className="text-xs text-muted">
-          Tenant shops become visible to students after an admin approves them.
+          Toko tenant tampil untuk mahasiswa setelah disetujui admin.
         </p>
-        <SubmitButton pending={pending}>Sign up</SubmitButton>
+        <SubmitButton pending={pending}>Daftar</SubmitButton>
       </form>
     </AuthCard>
   );

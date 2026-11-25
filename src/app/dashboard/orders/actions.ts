@@ -10,7 +10,7 @@ export async function setOrderStatus(
   status: OrderStatus,
 ): Promise<{ error?: string }> {
   const user = await getCurrentUser();
-  if (user?.role !== "tenant") return { error: "Only the shop owner can update orders." };
+  if (user?.role !== "tenant") return { error: "Hanya pemilik toko yang bisa mengubah pesanan." };
 
   const supabase = await createClient();
   // set_order_status checks the caller owns the shop and the step is allowed
@@ -18,7 +18,13 @@ export async function setOrderStatus(
     p_order_id: orderId,
     p_status: status,
   });
-  if (error) return { error: error.message };
+  if (error) {
+    return {
+      error: error.message.startsWith("Can't change")
+        ? "Status pesanan sudah berubah. Muat ulang halaman."
+        : "Gagal mengubah pesanan. Coba lagi.",
+    };
+  }
   revalidatePath("/dashboard/orders");
   return {};
 }

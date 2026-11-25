@@ -1,10 +1,21 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
-import { ChevronDown, LayoutDashboard, LogOut, Receipt, ShieldCheck, UserRound } from "lucide-react";
+import {
+  ChevronDown,
+  Info,
+  LayoutDashboard,
+  LogOut,
+  Receipt,
+  ShieldCheck,
+  UserRound,
+} from "lucide-react";
 import { logout } from "@/app/auth/actions";
 import type { Role } from "@/lib/types";
+import { InfoDialog } from "../info-dialog";
+
+const ROLE_LABEL: Record<Role, string> = { student: "Mahasiswa", tenant: "Tenant", admin: "Admin" };
 
 function initials(name: string) {
   return name
@@ -17,6 +28,8 @@ function initials(name: string) {
 
 export function UserMenu({ name, email, role }: { name: string; email: string; role: Role }) {
   const [open, setOpen] = useState(false);
+  const [infoOpen, setInfoOpen] = useState(false);
+  const [loggingOut, startLogout] = useTransition();
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -34,7 +47,8 @@ export function UserMenu({ name, email, role }: { name: string; email: string; r
     };
   }, [open]);
 
-  const item = "flex items-center gap-2 rounded-lg px-3 py-2 text-sm hover:bg-brand-50";
+  const item = "flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm hover:bg-brand-50";
+  const close = () => setOpen(false);
 
   return (
     <div ref={ref} className="relative">
@@ -52,41 +66,56 @@ export function UserMenu({ name, email, role }: { name: string; email: string; r
       </button>
 
       {open && (
-        <div
-          role="menu"
-          onClick={() => setOpen(false)}
-          className="card absolute right-0 mt-2 w-56 p-1.5"
-        >
+        <div role="menu" className="card absolute right-0 z-40 mt-2 w-60 p-1.5">
           <div className="border-b border-line px-3 pt-1 pb-2">
-            <p className="truncate text-sm font-semibold">{name || "Your account"}</p>
+            <p className="truncate text-sm font-semibold">{name || "Akun kamu"}</p>
             <p className="truncate text-xs text-muted">{email}</p>
             <span className="mt-1 inline-block rounded bg-brand-50 px-1.5 py-0.5 text-[10px] font-semibold text-brand-700 uppercase">
-              {role}
+              {ROLE_LABEL[role]}
             </span>
           </div>
-          <Link href="/account" role="menuitem" className={`${item} mt-1`}>
-            <UserRound className="size-4" /> My account
+          <Link href="/account" role="menuitem" onClick={close} className={`${item} mt-1`}>
+            <UserRound className="size-4" /> Akun saya
           </Link>
-          <Link href="/orders" role="menuitem" className={item}>
-            <Receipt className="size-4" /> My orders
-          </Link>
-          {role === "tenant" && (
-            <Link href="/dashboard" role="menuitem" className={item}>
-              <LayoutDashboard className="size-4" /> Tenant dashboard
+          {role === "tenant" ? (
+            <Link href="/dashboard" role="menuitem" onClick={close} className={item}>
+              <LayoutDashboard className="size-4" /> Dasbor tenant
+            </Link>
+          ) : (
+            <Link href="/orders" role="menuitem" onClick={close} className={item}>
+              <Receipt className="size-4" /> Pesanan saya
             </Link>
           )}
           {role === "admin" && (
-            <Link href="/admin" role="menuitem" className={item}>
-              <ShieldCheck className="size-4" /> Tenant approvals
+            <Link href="/admin" role="menuitem" onClick={close} className={item}>
+              <ShieldCheck className="size-4" /> Persetujuan tenant
             </Link>
           )}
-          <form action={logout}>
-            <button type="submit" role="menuitem" className={`${item} w-full text-red-600`}>
-              <LogOut className="size-4" /> Log out
-            </button>
-          </form>
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              close();
+              setInfoOpen(true);
+            }}
+            className={item}
+          >
+            <Info className="size-4" /> Info
+          </button>
+          {/* Called directly: a <form> inside the menu would unmount before it submits. */}
+          <button
+            type="button"
+            role="menuitem"
+            disabled={loggingOut}
+            onClick={() => startLogout(() => logout())}
+            className={`${item} text-red-600 disabled:opacity-60`}
+          >
+            <LogOut className="size-4" /> {loggingOut ? "Keluar…" : "Keluar"}
+          </button>
         </div>
       )}
+
+      <InfoDialog open={infoOpen} onClose={() => setInfoOpen(false)} />
     </div>
   );
 }

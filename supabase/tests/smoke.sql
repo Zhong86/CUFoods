@@ -96,6 +96,8 @@ select pg_temp.check('tenant sees only their shop''s orders',
   (select count(*) > 0 and bool_and(tenant_id = 'd0000000-0000-4000-8000-000000000001') from public.orders));
 select pg_temp.check('tenant sees customer names',
   (select count(distinct p.full_name) from public.orders o join public.profiles p on p.id = o.student_id) = 2);
+select pg_temp.fails_with('shop names are unique (ignoring case and spaces)',
+  $$update public.tenants set name = ' pasta villa ' where slug = 'local-bites-bistro'$$, 'tenants_name_unique');
 select pg_temp.fails_with('tenant cannot approve their own shop',
   $$update public.tenants set is_approved = true$$, 'permission denied');
 select pg_temp.fails_with('tenant cannot skip order steps',

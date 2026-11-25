@@ -10,22 +10,22 @@ export function ProfileForm({ fullName, phone }: { fullName: string; phone: stri
     <form action={action} className="space-y-3">
       <FormAlert state={state} />
       <Field
-        label="Full name"
+        label="Nama lengkap"
         name="full_name"
         autoComplete="name"
         required
         defaultValue={state.values?.full_name ?? fullName}
       />
       <Field
-        label="Phone (WhatsApp)"
+        label="Nomor HP (WhatsApp)"
         name="phone"
         type="tel"
         autoComplete="tel"
         placeholder="08xx…"
         defaultValue={state.values?.phone ?? phone}
-        hint="Tenants use this to reach you about an order."
+        hint="Dipakai tenant untuk menghubungimu soal pesanan."
       />
-      <SubmitButton pending={pending}>Save changes</SubmitButton>
+      <SubmitButton pending={pending}>Simpan perubahan</SubmitButton>
     </form>
   );
 }

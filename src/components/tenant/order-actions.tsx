@@ -26,10 +26,10 @@ export function OrderActions({ orderId, status }: { orderId: string; status: Ord
         <button
           type="button"
           disabled={pending}
-          onClick={() => confirm("Cancel this order?") && update("cancelled")}
+          onClick={() => confirm("Batalkan pesanan ini?") && update("cancelled")}
           className="rounded-lg px-2 py-1.5 text-sm text-red-600 hover:bg-red-50 disabled:opacity-50"
         >
-          Cancel
+          Batalkan
         </button>
       )}
       {next && (
@@ -39,7 +39,7 @@ export function OrderActions({ orderId, status }: { orderId: string; status: Ord
           onClick={() => update(next.status)}
           className="rounded-lg bg-brand-500 px-3 py-1.5 text-sm font-semibold text-white hover:bg-brand-600 disabled:bg-brand-300"
         >
-          {pending ? "Saving…" : next.label}
+          {pending ? "Menyimpan…" : next.label}
         </button>
       )}
       {error && <p className="w-full text-right text-xs text-red-600">{error}</p>}
