@@ -4,9 +4,10 @@ import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import clsx from "clsx";
-import { Banknote, QrCode } from "lucide-react";
+import { Banknote, Minus, Plus, QrCode } from "lucide-react";
 import type { PaymentMethod } from "@/lib/types";
 import { useCart } from "@/components/cart-provider";
+import { OrderOptions, effectiveFulfillment } from "@/components/order-options";
 import { placeOrder } from "@/app/checkout/actions";
 import { FULFILLMENT_OPTIONS, formatSlot } from "@/lib/scheduling";
 import { formatPrice } from "@/lib/format";
@@ -43,20 +44,26 @@ export function CheckoutForm({ loggedIn, hasPhone }: { loggedIn: boolean; hasPho
   const acceptsQris = Boolean(tenant.qris_image_url);
   // QRIS by default when the shop has it
   const payment: PaymentMethod = acceptsQris ? (chosenPayment ?? "qris") : "cash";
-  const needsAddress = cart.fulfillment === "delivery";
-  const canPlace =
-    loggedIn &&
-    cart.fulfillment !== null &&
-    cart.slotMinutes !== null &&
-    !slotPassed &&
-    (!needsAddress || address.trim() !== "");
+  // a shop with a single order type doesn't make the student pick it
+  const fulfillment = effectiveFulfillment(tenant, cart.fulfillment);
+  const needsAddress = fulfillment === "delivery";
+  const deliveryFee = needsAddress ? tenant.delivery_fee : 0;
+  const total = cart.subtotal + deliveryFee;
+  // what still blocks the order, shown on the button instead of just greying it out
+  const missing = !fulfillment
+    ? "Pilih ambil/antar dulu"
+    : cart.slotMinutes === null || slotPassed
+      ? "Pilih jam dulu"
+      : needsAddress && address.trim() === ""
+        ? "Isi lokasi pengantaran"
+        : null;
 
   function submit() {
     setError(null);
     startTransition(async () => {
       const result = await placeOrder({
         tenantId: tenant.id,
-        fulfillment: cart.fulfillment!,
+        fulfillment: fulfillment!,
         slotMinutes: cart.slotMinutes!,
         items: cart.lines.map((l) => ({ menuItemId: l.item.id, quantity: l.quantity })),
         deliveryAddress: address,
@@ -77,41 +84,57 @@ export function CheckoutForm({ loggedIn, hasPhone }: { loggedIn: boolean; hasPho
     <div className="mx-auto max-w-xl space-y-4">
       <h1 className="font-display text-3xl">Konfirmasi pesanan</h1>
 
-      <section className="card space-y-2 p-4 text-sm">
-        <Row label="Tenant" value={tenant.name} />
-        <Row
-          label="Pilihan pesanan"
-          value={FULFILLMENT_OPTIONS.find((o) => o.value === cart.fulfillment)?.label ?? "—"}
-        />
-        <Row
-          label="Siap pukul"
-          value={cart.slotMinutes !== null ? `${formatSlot(cart.slotMinutes)} WIB hari ini` : "—"}
-        />
+      <section className="card space-y-3 p-4">
+        <div className="flex items-baseline justify-between gap-2">
+          <h2 className="font-semibold">{tenant.name}</h2>
+          <Link href={`/tenants/${tenant.slug}`} className="text-sm text-brand-600 hover:underline">
+            Tambah menu
+          </Link>
+        </div>
+        <OrderOptions tenant={tenant} />
         {slotPassed && (
-          <p className="rounded-lg bg-amber-50 p-2 text-amber-900">
-            Jam itu sudah lewat. Pilih slot berikutnya.
+          <p className="rounded-lg bg-amber-50 p-2 text-sm text-amber-900">
+            Jam {formatSlot(cart.slotMinutes!)} sudah lewat. Pilih slot berikutnya.
           </p>
         )}
-        <Link href={`/tenants/${tenant.slug}`} className="inline-block text-brand-600 hover:underline">
-          Ubah
-        </Link>
+        {fulfillment && cart.slotMinutes !== null && !slotPassed && (
+          <p className="rounded-lg bg-green-50 p-2 text-sm text-green-800">
+            {FULFILLMENT_OPTIONS.find((o) => o.value === fulfillment)?.label} · siap tepat pukul{" "}
+            <b>{formatSlot(cart.slotMinutes)} WIB</b> hari ini
+          </p>
+        )}
       </section>
 
       <section className="card p-4">
         <ul className="space-y-1 text-sm">
           {cart.lines.map((l) => (
-            <li key={l.item.id} className="flex justify-between">
-              <span>
-                {l.item.name} × {l.quantity}
-              </span>
-              <span className="tabular-nums">{formatPrice(l.item.price * l.quantity)}</span>
+            <li key={l.item.id} className="flex items-center gap-2 py-0.5">
+              <span className="min-w-0 flex-1 truncate">{l.item.name}</span>
+              <button
+                type="button"
+                aria-label="Kurangi satu"
+                onClick={() => cart.setQuantity(l.item.id, l.quantity - 1)}
+                className="grid size-6 place-items-center rounded-full border border-line hover:border-brand-500"
+              >
+                <Minus className="size-3" />
+              </button>
+              <span className="w-4 text-center tabular-nums">{l.quantity}</span>
+              <button
+                type="button"
+                aria-label="Tambah satu"
+                onClick={() => cart.setQuantity(l.item.id, l.quantity + 1)}
+                className="grid size-6 place-items-center rounded-full border border-line hover:border-brand-500"
+              >
+                <Plus className="size-3" />
+              </button>
+              <span className="w-24 text-right tabular-nums">{formatPrice(l.item.price * l.quantity)}</span>
             </li>
           ))}
         </ul>
         <div className="mt-3 space-y-1 border-t border-line pt-3 text-sm">
           <Row label="Subtotal" value={formatPrice(cart.subtotal)} />
-          {cart.deliveryFee > 0 && <Row label="Ongkos antar" value={formatPrice(cart.deliveryFee)} />}
-          <Row label="Total" value={formatPrice(cart.total)} bold />
+          {deliveryFee > 0 && <Row label="Ongkos antar" value={formatPrice(deliveryFee)} />}
+          <Row label="Total" value={formatPrice(total)} bold />
         </div>
       </section>
 
@@ -185,12 +208,12 @@ export function CheckoutForm({ loggedIn, hasPhone }: { loggedIn: boolean; hasPho
       {loggedIn ? (
         <button
           type="button"
-          disabled={!canPlace || pending}
+          disabled={missing !== null || pending}
           onClick={submit}
           className="flex w-full items-center justify-between rounded-xl bg-brand-500 px-4 py-3 font-semibold text-white hover:bg-brand-600 disabled:bg-brand-300"
         >
-          <span>{pending ? "Memesan…" : "Pesan Sekarang"}</span>
-          <span>{formatPrice(cart.total)}</span>
+          <span>{pending ? "Memesan…" : (missing ?? "Pesan Sekarang")}</span>
+          <span>{formatPrice(total)}</span>
         </button>
       ) : (
         <Link

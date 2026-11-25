@@ -11,5 +11,6 @@ export function formatPrice(amount: number): string {
 export function priceRange(prices: number[]): string {
   if (prices.length === 0) return "Menu segera hadir";
   const k = (n: number) => `${Math.round(n / 1000)}k`;
-  return `Rp ${k(Math.min(...prices))} – ${k(Math.max(...prices))}`;
+  const [low, high] = [k(Math.min(...prices)), k(Math.max(...prices))];
+  return low === high ? `Rp ${low}` : `Rp ${low} – ${high}`;
 }

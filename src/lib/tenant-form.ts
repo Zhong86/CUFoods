@@ -9,7 +9,15 @@ type Result<T> = { ok: true; data: T } | { ok: false; error: string };
 
 export type ShopProfile = Pick<
   Tenant,
-  "name" | "slug" | "cuisine" | "location" | "description" | "address" | "latitude" | "longitude"
+  | "name"
+  | "slug"
+  | "cuisine"
+  | "location"
+  | "description"
+  | "address"
+  | "latitude"
+  | "longitude"
+  | "contact_phone"
 >;
 
 export type ShopSettings = Pick<
@@ -66,6 +74,7 @@ export function parseShopProfile(fd: FormData): Result<ShopProfile> {
       location: text(fd, "location").slice(0, 120) || null,
       description: text(fd, "description").slice(0, 500) || null,
       address: text(fd, "address").slice(0, 300) || null,
+      contact_phone: text(fd, "contact_phone").replace(/[^\d+ -]/g, "").slice(0, 20) || null,
       latitude,
       longitude,
     },
@@ -83,6 +92,7 @@ export function profileFromValues(values: Record<string, string> | undefined): P
     location: values.location || null,
     description: values.description || null,
     address: values.address || null,
+    contact_phone: values.contact_phone || null,
     latitude: num(values.latitude),
     longitude: num(values.longitude),
   };

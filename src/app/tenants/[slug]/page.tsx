@@ -7,7 +7,9 @@ import { FoodImage } from "@/components/food-image";
 import { MenuItemCard } from "@/components/menu-item-card";
 import { OrderPanel } from "@/components/order-panel";
 import { StarRating } from "@/components/star-rating";
-import { getShop, listShopSlugs } from "@/lib/catalog";
+import { getShop, listReviews, listShopSlugs } from "@/lib/catalog";
+import { OpenBadge } from "@/components/open-badge";
+import { ShopReviews } from "@/components/reviews/shop-reviews";
 import { priceRange } from "@/lib/format";
 
 export async function generateStaticParams() {
@@ -37,7 +39,8 @@ async function TenantContent({ params }: Pick<PageProps<"/tenants/[slug]">, "par
   const { slug } = await params;
   const shop = await getShop(slug);
   if (!shop) notFound();
-  const { tenant, menu, quotas } = shop;
+  const { tenant, menu } = shop;
+  const reviews = await listReviews(tenant.id);
 
   return (
     <div className="grid gap-6 lg:grid-cols-[1fr_340px]">
@@ -52,14 +55,15 @@ async function TenantContent({ params }: Pick<PageProps<"/tenants/[slug]">, "par
           <div className="absolute inset-0 flex flex-col justify-end bg-gradient-to-t from-black/70 via-black/20 to-transparent p-5 text-white">
             <h1 className="text-2xl font-bold sm:text-3xl">{tenant.name}</h1>
             <p className="text-sm opacity-90">{tenant.cuisine}</p>
+            <OpenBadge tenant={tenant} className="mt-1 text-sm font-medium" />
             <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
               <StarRating rating={tenant.rating} count={tenant.review_count} />
               <span>{priceRange(menu.map((m) => m.price))}</span>
               {tenant.location && (
-                <span className="inline-flex items-center gap-1">
+                <a href="#lokasi" className="inline-flex items-center gap-1 hover:underline">
                   <MapPin className="size-3.5" />
                   {tenant.location}
-                </span>
+                </a>
               )}
             </div>
           </div>
@@ -67,8 +71,21 @@ async function TenantContent({ params }: Pick<PageProps<"/tenants/[slug]">, "par
 
         {tenant.description && <p className="text-muted">{tenant.description}</p>}
 
+        {menu.length === 0 && (
+          <p className="card p-6 text-center text-sm text-muted">
+            Toko ini belum menambahkan menu.
+          </p>
+        )}
+        <div className="grid gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-3">
+          {menu.map((item) => (
+            <MenuItemCard key={item.id} tenant={tenant} item={item} />
+          ))}
+        </div>
+
+        <ShopReviews rating={tenant.rating} count={tenant.review_count} reviews={reviews} />
+
         {tenant.latitude != null && tenant.longitude != null && (
-          <section className="card grid gap-3 p-3 sm:grid-cols-[1fr_220px]">
+          <section id="lokasi" className="card grid scroll-mt-20 gap-3 p-3 sm:grid-cols-[1fr_220px]">
             <ShopMap latitude={tenant.latitude} longitude={tenant.longitude} />
             <div className="flex flex-col justify-center gap-2 text-sm">
               <p className="inline-flex gap-1.5">
@@ -90,20 +107,11 @@ async function TenantContent({ params }: Pick<PageProps<"/tenants/[slug]">, "par
           </section>
         )}
 
-        {menu.length === 0 && (
-          <p className="card p-6 text-center text-sm text-muted">
-            Toko ini belum menambahkan menu.
-          </p>
-        )}
-        <div className="grid gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-3">
-          {menu.map((item) => (
-            <MenuItemCard key={item.id} tenant={tenant} item={item} />
-          ))}
-        </div>
       </div>
 
-      <aside className="lg:sticky lg:top-20 lg:self-start">
-        <OrderPanel tenant={tenant} quotas={quotas} />
+      {/* phones use the sticky cart bar instead */}
+      <aside className="hidden lg:sticky lg:top-20 lg:block lg:self-start">
+        <OrderPanel tenant={tenant} />
       </aside>
     </div>
   );

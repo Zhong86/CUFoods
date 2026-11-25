@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Clock, Store } from "lucide-react";
 import { FoodImage } from "@/components/food-image";
 import { StarRating } from "@/components/star-rating";
+import { OpenBadge } from "@/components/open-badge";
 import { TenantBrowser } from "@/components/tenant-browser";
 import { listShops } from "@/lib/catalog";
 import { priceRange } from "@/lib/format";
@@ -31,6 +32,7 @@ export default async function HomePage() {
             <p className="text-muted">{featured.tenant.cuisine}</p>
             <p className="font-medium text-brand-600">{priceRange(featured.prices)}</p>
             <StarRating rating={featured.tenant.rating} count={featured.tenant.review_count} />
+            <OpenBadge tenant={featured.tenant} className="text-sm text-muted" />
           </div>
         </Link>
       ) : (
@@ -55,7 +57,7 @@ export default async function HomePage() {
         </p>
       </div>
 
-      {shops.length > 0 && <TenantBrowser tenants={shops} />}
+      {shops.length > 0 && <TenantBrowser tenants={shops} featuredId={featured?.tenant.id} />}
     </div>
   );
 }

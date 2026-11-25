@@ -187,7 +187,8 @@ reset role;
 
 select pg_temp.act_as('pasta@cufoods.test');
 set role authenticated;
-select pg_temp.check('another tenant sees none of those orders', (select count(*) from public.orders) = 0);
+select pg_temp.check('another tenant sees none of those orders',
+  not exists (select 1 from public.orders where tenant_id = 'd0000000-0000-4000-8000-000000000001'));
 reset role;
 
 \echo '-- admin'
@@ -251,5 +252,30 @@ reset role;
 select pg_temp.fails_with('a shop can''t be closed every day of the week',
   $$update public.tenants set closed_weekdays = '{0,1,2,3,4,5,6}' where slug = 'local-bites-bistro'$$,
   'tenants_closed_weekdays_valid');
+
+\echo '-- reviews'
+select pg_temp.check('seeded reviews set real ratings (Pasta Villa: 5 + 4 -> 4.5 from 2)',
+  (select rating = 4.5 and review_count = 2 from public.tenants where slug = 'pasta-villa'));
+select pg_temp.act_as('sari@cufoods.test');
+set role authenticated;
+select pg_temp.fails_with('only completed orders can be reviewed',
+  format($$select public.submit_review(%L, 5)$$,
+    (select id from public.orders where student_id = auth.uid() and status <> 'completed' limit 1)),
+  'Only completed orders');
+select pg_temp.fails_with('cannot review someone else''s order',
+  format($$select public.submit_review(%L, 1)$$,
+    (select o.id from public.orders o join public.reviews r on r.order_id = o.id
+     where r.student_id <> auth.uid() limit 1)),
+  'Order not found');
+select pg_temp.fails_with('cannot write reviews directly',
+  $$insert into public.reviews (order_id, tenant_id, student_id, rating) select id, tenant_id, student_id, 5 from public.orders limit 1$$,
+  'row-level security');
+-- Sari's Sushi Wave review (3) becomes 5: average (4 + 5) / 2 = 4.5
+select count(*) from (select public.submit_review(o.id, 5, 'Ternyata enak') from public.orders o
+  join public.reviews r on r.order_id = o.id
+  where r.student_id = auth.uid() and o.tenant_id = 'd0000000-0000-4000-8000-000000000004') x \g /dev/null
+select pg_temp.check('updating a review recomputes the shop rating',
+  (select rating = 4.5 and review_count = 2 from public.tenants where slug = 'sushi-wave'));
+reset role;
 
 \echo 'all checks passed'

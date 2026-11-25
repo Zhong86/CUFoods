@@ -51,6 +51,8 @@ export interface Tenant {
   is_approved: boolean;
   /** static QRIS image the shop accepts payment with, if any */
   qris_image_url: string | null;
+  /** WhatsApp number students can reach the shop on */
+  contact_phone: string | null;
   /** weekly closing days, 0 = Sunday … 6 = Saturday */
   closed_weekdays: number[];
 }

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono, Marcellus } from "next/font/google";
+import { CartBar } from "@/components/cart-bar";
 import { CartProvider } from "@/components/cart-provider";
 import { Navbar } from "@/components/navbar";
 import "./globals.css";
@@ -36,6 +37,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <CartProvider>
           <Navbar />
           <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6">{children}</main>
+          <CartBar />
         </CartProvider>
       </body>
     </html>

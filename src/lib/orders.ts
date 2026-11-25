@@ -5,7 +5,12 @@ import { todayInJakarta } from "./scheduling";
 
 export interface StudentOrder extends Order {
   order_items: OrderItem[];
-  tenant: Pick<Tenant, "name" | "slug" | "qris_image_url"> | null;
+  tenant: Pick<
+    Tenant,
+    "name" | "slug" | "qris_image_url" | "location" | "address" | "latitude" | "longitude" | "contact_phone"
+  > | null;
+  /** the student's own review, once the order is completed and rated */
+  review: { rating: number; comment: string | null } | null;
 }
 
 export interface ShopOrder extends Order {
@@ -23,7 +28,9 @@ export async function getMyOrders(studentId: string): Promise<StudentOrder[]> {
   await expireUnaccepted(supabase);
   const { data } = await supabase
     .from("orders")
-    .select("*, order_items(*), tenant:tenants(name, slug, qris_image_url)")
+    .select(
+      "*, order_items(*), review:reviews(rating, comment), tenant:tenants(name, slug, qris_image_url, location, address, latitude, longitude, contact_phone)",
+    )
     .eq("student_id", studentId)
     .order("created_at", { ascending: false })
     .limit(50)

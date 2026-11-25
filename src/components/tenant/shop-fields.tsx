@@ -83,6 +83,13 @@ export function ProfileFields({ initial }: { initial?: Partial<ShopProfile> }) {
         defaultValue={initial?.location ?? ""}
         placeholder="contoh: Food court lantai 1, stan 4"
       />
+      <TextInput
+        label="WhatsApp toko (untuk mahasiswa)"
+        name="contact_phone"
+        type="tel"
+        defaultValue={initial?.contact_phone ?? ""}
+        placeholder="08xx…"
+      />
       <label className="block text-xs text-muted">
         Deskripsi
         <textarea

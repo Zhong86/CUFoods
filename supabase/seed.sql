@@ -79,25 +79,29 @@ insert into public.tenants (
   offers_dine_in, offers_pickup, offers_delivery, delivery_fee, is_active, is_approved
 ) values
   ('d0000000-0000-4000-8000-000000000001', 'b0000000-0000-4000-8000-000000000001',
-   'local-bites-bistro', 'Local Bites Bistro', 'Local Cuisine',
-   'Home-style Indonesian plates, cooked fresh every cycle.', 'Food Court, stall 1', 4.7, 312,
+   'local-bites-bistro', 'Local Bites Bistro', 'Masakan Rumahan',
+   'Home-style Indonesian plates, cooked fresh every cycle.', 'Food Court, stall 1', 0, 0,
    '06:00', '23:30', 30, 5, 15, true, true, true, 5000, true, true),
   ('d0000000-0000-4000-8000-000000000002', 'b0000000-0000-4000-8000-000000000002',
-   'pasta-villa', 'Pasta Villa', 'Italian',
-   'Fresh pasta tossed to order.', 'Food Court, stall 2', 4.8, 198,
+   'pasta-villa', 'Pasta Villa', 'Italia',
+   'Fresh pasta tossed to order.', 'Food Court, stall 2', 0, 0,
    '10:00', '20:00', 15, 6, 20, true, true, false, 0, true, true),
   ('d0000000-0000-4000-8000-000000000003', 'b0000000-0000-4000-8000-000000000003',
-   'bake-shop', 'Bake Shop', 'Bakery & Coffee',
-   'Pastries baked every morning, coffee all day.', 'Library lobby', 4.6, 254,
+   'bake-shop', 'Bake Shop', 'Roti & Kopi',
+   'Pastries baked every morning, coffee all day.', 'Library lobby', 0, 0,
    '07:00', '18:00', 30, 10, 15, false, true, true, 3000, true, true),
   ('d0000000-0000-4000-8000-000000000004', 'b0000000-0000-4000-8000-000000000004',
-   'sushi-wave', 'Sushi Wave', 'Japanese',
-   null, 'Building C, ground floor', 4.5, 87,
+   'sushi-wave', 'Sushi Wave', 'Jepang',
+   null, 'Building C, ground floor', 0, 0,
    '11:00', '21:00', 60, 4, 30, true, true, true, 7000, true, true),
   ('d0000000-0000-4000-8000-000000000005', 'b0000000-0000-4000-8000-000000000005',
-   'warung-nusantara', 'Warung Nusantara', 'Indonesian',
+   'warung-nusantara', 'Warung Nusantara', 'Nusantara',
    'Nasi, mie and soto like at home.', 'Food Court, stall 5', 0, 0,
    '08:00', '17:00', 30, 15, 30, true, true, true, 4000, true, false);
+
+-- WhatsApp numbers students can reach each shop on (fake test numbers)
+update public.tenants t set contact_phone = '0812000000' || right(t.id::text, 2)
+where owner_id in (select id from seed_users);
 
 -- test shops open every day (the default closes on Sunday) so testing works any day;
 -- Pasta Villa keeps Sunday closed to show the closing-day badge
@@ -195,6 +199,50 @@ begin
         total = s.subtotal + case when o.fulfillment = 'delivery' then 5000 else 0 end
     from (select sum(unit_price * quantity)::integer as subtotal from public.order_items where order_id = v_order) s
     where o.id = v_order;
+  end loop;
+end;
+$$;
+
+
+-- ---------------------------------------------------------------------------
+-- Earlier completed orders with reviews, so shops have real ratings
+-- (reviews_refresh_rating keeps tenants.rating / review_count up to date)
+-- ---------------------------------------------------------------------------
+do $$
+declare
+  v_order uuid;
+  r record;
+begin
+  for r in
+    select * from (values
+      ('d0000000-0000-4000-8000-000000000001'::uuid, 'c0000000-0000-4000-8000-000000000001'::uuid, 'Nasi Goreng Spesial', 5, 'Porsinya pas, sambalnya mantap!'),
+      ('d0000000-0000-4000-8000-000000000001', 'c0000000-0000-4000-8000-000000000002', 'Gourmet Burger', 4, 'Enak, tapi agak lama di jam makan siang.'),
+      ('d0000000-0000-4000-8000-000000000002', 'c0000000-0000-4000-8000-000000000001', 'Spaghetti Carbonara', 5, 'Creamy dan siap tepat waktu.'),
+      ('d0000000-0000-4000-8000-000000000002', 'c0000000-0000-4000-8000-000000000002', 'Lasagna', 4, null),
+      ('d0000000-0000-4000-8000-000000000003', 'c0000000-0000-4000-8000-000000000002', 'Croissant', 5, 'Croissant-nya masih hangat.'),
+      ('d0000000-0000-4000-8000-000000000004', 'c0000000-0000-4000-8000-000000000001', 'Ramen Shoyu', 4, 'Kuahnya gurih.'),
+      ('d0000000-0000-4000-8000-000000000004', 'c0000000-0000-4000-8000-000000000002', 'Salmon Sushi Roll', 3, 'Lumayan, nasinya agak keras.')
+    ) as x(tenant_id, student_id, item, rating, comment)
+  loop
+    -- yesterday noon WIB
+    insert into public.orders (student_id, tenant_id, fulfillment, slot_at, status)
+    values (r.student_id, r.tenant_id, 'pickup',
+            ((now() at time zone 'Asia/Jakarta')::date - 1 + time '12:00') at time zone 'Asia/Jakarta',
+            'completed')
+    returning id into v_order;
+
+    insert into public.order_items (order_id, menu_item_id, name, unit_price, quantity)
+    select v_order, m.id, m.name, m.price, 1
+    from public.menu_items m where m.tenant_id = r.tenant_id and m.name = r.item;
+
+    update public.orders o
+    set subtotal = s.subtotal, total = s.subtotal
+    from (select sum(unit_price * quantity)::integer as subtotal from public.order_items where order_id = v_order) s
+    where o.id = v_order;
+
+    insert into public.reviews (order_id, tenant_id, student_id, rating, comment, reviewer_name)
+    select v_order, r.tenant_id, r.student_id, r.rating, r.comment, split_part(p.full_name, ' ', 1)
+    from public.profiles p where p.id = r.student_id;
   end loop;
 end;
 $$;

@@ -4,6 +4,9 @@ import clsx from "clsx";
 import { Banknote, CheckCircle2, QrCode } from "lucide-react";
 import { CancelOrderButton } from "@/components/cancel-order-button";
 import { PayQris } from "@/components/pay-qris";
+import { EnableNotifications } from "@/components/order-notifier";
+import { PickupInfo } from "@/components/pickup-info";
+import { ReviewForm } from "@/components/reviews/review-form";
 import { LiveOrders } from "@/components/live-orders";
 import { OrderStatusBadge } from "@/components/order-status-badge";
 import { requireUser } from "@/lib/auth";
@@ -34,6 +37,8 @@ async function Orders({ searchParams }: Pick<PageProps<"/orders">, "searchParams
         <h1 className="font-display text-3xl">Pesanan saya</h1>
         <LiveOrders filter={`student_id=eq.${user.id}`} />
       </div>
+
+      {active.length > 0 && <EnableNotifications />}
 
       {placed && (
         <p role="status" className="flex items-center gap-2 rounded-lg bg-green-50 p-3 text-sm text-green-800">
@@ -149,6 +154,8 @@ function OrderCard({
         </ol>
       )}
 
+      {isActive(order.status) && <PickupInfo order={order} />}
+
       <ul className="text-sm">
         {order.order_items.map((item) => (
           <li key={item.menu_item_id} className="flex justify-between">
@@ -161,6 +168,10 @@ function OrderCard({
       </ul>
 
       <Payment order={order} autoOpen={openPayment} />
+
+      {order.status === "completed" && order.tenant && (
+        <ReviewForm orderId={order.id} shopName={order.tenant.name} existing={order.review} />
+      )}
 
       <div className="flex items-end justify-between gap-3 border-t border-line pt-3 text-sm">
         <div className="min-w-0 text-muted">

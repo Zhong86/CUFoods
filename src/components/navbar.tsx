@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { getCurrentUser } from "@/lib/auth";
 import { Logo } from "./logo";
 import { NavContent } from "./nav-content";
+import { OrderNotifier } from "./order-notifier";
 
 export function Navbar() {
   return (
@@ -20,9 +21,13 @@ export function Navbar() {
 async function RoleNav() {
   const user = await getCurrentUser();
   return (
-    <NavContent
-      user={user && { name: user.fullName ?? "", email: user.email, role: user.role }}
-    />
+    <>
+      <NavContent
+        user={user && { name: user.fullName ?? "", email: user.email, role: user.role }}
+      />
+      {/* buyers hear about their orders on any page; tenants get their own alerts */}
+      {user && user.role !== "tenant" && <OrderNotifier studentId={user.id} />}
+    </>
   );
 }
 

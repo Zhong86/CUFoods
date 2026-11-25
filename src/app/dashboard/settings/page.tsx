@@ -53,6 +53,7 @@ async function ShopSettings() {
             address: tenant.address,
             latitude: tenant.latitude,
             longitude: tenant.longitude,
+            contact_phone: tenant.contact_phone,
           }}
         />
         <QrisForm tenantId={tenant.id} initialUrl={tenant.qris_image_url} />
