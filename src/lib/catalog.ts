@@ -17,9 +17,13 @@ const trimTimes = (t: Tenant): Tenant => ({
 export interface ShopSummary {
   tenant: Tenant;
   prices: number[];
+  /** available dishes, for searching across all shops */
+  dishes: Pick<MenuItem, "name" | "price">[];
 }
 
-type TenantWithItems = Tenant & { menu_items: Pick<MenuItem, "price" | "is_available">[] };
+type TenantWithItems = Tenant & {
+  menu_items: Pick<MenuItem, "name" | "price" | "is_available">[];
+};
 
 /** Approved, open shops with their available item prices. */
 export async function listShops(): Promise<ShopSummary[]> {
@@ -31,16 +35,18 @@ export async function listShops(): Promise<ShopSummary[]> {
   if (!supabase) return [];
   const { data } = await supabase
     .from("tenants")
-    .select("*, menu_items(price, is_available)")
+    .select("*, menu_items(name, price, is_available)")
     .eq("is_active", true)
     .eq("is_approved", true)
     .order("rating", { ascending: false })
     .returns<TenantWithItems[]>();
 
-  return (data ?? []).map(({ menu_items, ...tenant }) => ({
-    tenant: trimTimes(tenant),
-    prices: menu_items.filter((m) => m.is_available).map((m) => m.price),
-  }));
+  return (data ?? []).map(({ menu_items, ...tenant }) => {
+    const dishes = menu_items
+      .filter((m) => m.is_available)
+      .map((m) => ({ name: m.name, price: m.price }));
+    return { tenant: trimTimes(tenant), prices: dishes.map((d) => d.price), dishes };
+  });
 }
 
 export async function listShopSlugs(): Promise<string[]> {
@@ -87,4 +93,29 @@ export async function getShop(
       .sort((a, b) => a.name.localeCompare(b.name)),
     quotas: toSlotQuotas(slot_quotas),
   };
+}
+
+export interface ShopReview {
+  rating: number;
+  comment: string | null;
+  reviewer_name: string | null;
+  created_at: string;
+}
+
+/** A shop's latest reviews (with or without a comment). */
+export async function listReviews(tenantId: string, limit = 10): Promise<ShopReview[]> {
+  "use cache";
+  cacheLife("minutes");
+  cacheTag(CATALOG_TAG);
+
+  const supabase = createPublicClient();
+  if (!supabase) return [];
+  const { data } = await supabase
+    .from("reviews")
+    .select("rating, comment, reviewer_name, created_at")
+    .eq("tenant_id", tenantId)
+    .order("created_at", { ascending: false })
+    .limit(limit)
+    .returns<ShopReview[]>();
+  return data ?? [];
 }
