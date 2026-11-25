@@ -1,12 +1,11 @@
 "use client";
 
 import "leaflet/dist/leaflet.css";
-import { useEffect, useState } from "react";
-import type L from "leaflet";
-import { MapContainer, Marker, TileLayer, useMap, useMapEvents } from "react-leaflet";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
+import L from "leaflet";
 import { Crosshair, Loader2, Search } from "lucide-react";
 import { reverseGeocode, searchPlaces, type Place } from "@/lib/geocode";
-import { pinIcon } from "./pin";
+import { createMap, pinIcon } from "./leaflet";
 
 export interface PickedLocation {
   latitude: number;
@@ -26,14 +25,62 @@ export default function LocationPicker({ initial }: { initial: PickedLocation | 
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<Place[] | null>(null);
   const [busy, setBusy] = useState(false);
-  const [flyTo, setFlyTo] = useState<[number, number] | null>(null);
+  // the map's first view; later moves go through flyTo
+  const [start] = useState<[number, number]>(() =>
+    initial ? [initial.latitude, initial.longitude] : CAMPUS,
+  );
+
+  const el = useRef<HTMLDivElement>(null);
+  const mapRef = useRef<L.Map | null>(null);
+  const markerRef = useRef<L.Marker | null>(null);
+  // ignore address lookups that finish after the pin has moved again
+  const lookup = useRef(0);
 
   async function place(lat: number, lng: number, knownAddress?: string) {
+    const id = ++lookup.current;
     setPicked({ latitude: lat, longitude: lng, address: knownAddress ?? "Mencari alamat…" });
     if (knownAddress) return;
     const address = await reverseGeocode(lat, lng);
+    if (id !== lookup.current) return;
     setPicked({ latitude: lat, longitude: lng, address: address ?? `${lat.toFixed(5)}, ${lng.toFixed(5)}` });
   }
+
+  const onMapPick = useEffectEvent((lat: number, lng: number) => place(lat, lng));
+
+  // Leaflet is driven directly (not through react-leaflet): the map is created here and
+  // removed in cleanup, so React remounting on the same element can't break it.
+  useEffect(() => {
+    const map = createMap(el.current!, start);
+    map.on("click", (e) => onMapPick(e.latlng.lat, e.latlng.lng));
+    mapRef.current = map;
+    return () => {
+      map.remove();
+      mapRef.current = null;
+      markerRef.current = null;
+    };
+  }, [start]);
+
+  // keep the pin in sync with the picked location
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    if (!picked) {
+      markerRef.current?.remove();
+      markerRef.current = null;
+      return;
+    }
+    const at = L.latLng(picked.latitude, picked.longitude);
+    if (markerRef.current) {
+      markerRef.current.setLatLng(at);
+    } else {
+      const marker = L.marker(at, { icon: pinIcon, draggable: true }).addTo(map);
+      marker.on("dragend", () => {
+        const { lat, lng } = marker.getLatLng();
+        onMapPick(lat, lng);
+      });
+      markerRef.current = marker;
+    }
+  }, [picked]);
 
   async function search() {
     if (query.trim().length < 3) return;
@@ -44,13 +91,13 @@ export default function LocationPicker({ initial }: { initial: PickedLocation | 
 
   function choose(p: Place) {
     setResults(null);
-    setFlyTo([p.lat, p.lng]);
+    mapRef.current?.flyTo([p.lat, p.lng], 17);
     place(p.lat, p.lng, p.address);
   }
 
   function useMyLocation() {
     navigator.geolocation?.getCurrentPosition((pos) => {
-      setFlyTo([pos.coords.latitude, pos.coords.longitude]);
+      mapRef.current?.flyTo([pos.coords.latitude, pos.coords.longitude], 17);
       place(pos.coords.latitude, pos.coords.longitude);
     });
   }
@@ -110,32 +157,7 @@ export default function LocationPicker({ initial }: { initial: PickedLocation | 
       </div>
 
       <div className="relative h-64 overflow-hidden rounded-xl border border-line">
-        <MapContainer
-          center={picked ? [picked.latitude, picked.longitude] : CAMPUS}
-          zoom={17}
-          scrollWheelZoom={false}
-          className="size-full"
-        >
-          <TileLayer
-            attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-            url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
-          />
-          <ClickToPlace onPick={(lat, lng) => place(lat, lng)} />
-          <FlyTo target={flyTo} />
-          {picked && (
-            <Marker
-              position={[picked.latitude, picked.longitude]}
-              icon={pinIcon}
-              draggable
-              eventHandlers={{
-                dragend: (e) => {
-                  const { lat, lng } = (e.target as L.Marker).getLatLng();
-                  place(lat, lng);
-                },
-              }}
-            />
-          )}
-        </MapContainer>
+        <div ref={el} className="z-0 size-full" />
         <button
           type="button"
           onClick={useMyLocation}
@@ -158,17 +180,4 @@ export default function LocationPicker({ initial }: { initial: PickedLocation | 
       </p>
     </div>
   );
-}
-
-function ClickToPlace({ onPick }: { onPick: (lat: number, lng: number) => void }) {
-  useMapEvents({ click: (e) => onPick(e.latlng.lat, e.latlng.lng) });
-  return null;
-}
-
-function FlyTo({ target }: { target: [number, number] | null }) {
-  const map = useMap();
-  useEffect(() => {
-    if (target) map.flyTo(target, 17);
-  }, [map, target]);
-  return null;
 }
