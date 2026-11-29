@@ -16,14 +16,14 @@ interface NavUser {
   role: Role;
 }
 
-const LINKS: Record<Role | "guest", { href: string; label: string; exact?: boolean }[]> = {
+const LINKS: Record<Role | "guest", { href: string; label: string; exact?: boolean; tour?: string }[]> = {
   guest: [{ href: "/", label: "Makanan" }],
   student: [{ href: "/", label: "Makanan" }],
   tenant: [
     { href: "/dashboard", label: "Dasbor", exact: true },
-    { href: "/dashboard/menu", label: "Menu" },
-    { href: "/dashboard/history", label: "Riwayat" },
-    { href: "/dashboard/settings", label: "Pengaturan" },
+    { href: "/dashboard/menu", label: "Menu", tour: "nav-menu" },
+    { href: "/dashboard/history", label: "Riwayat", tour: "nav-history" },
+    { href: "/dashboard/settings", label: "Pengaturan", tour: "nav-settings" },
   ],
   admin: [
     { href: "/", label: "Makanan" },
@@ -50,6 +50,7 @@ export function NavContent({ user }: { user: NavUser | null }) {
           <Link
             key={link.href}
             href={link.href}
+            data-tour={link.tour}
             className={clsx(
               "rounded-full px-2.5 py-1.5 whitespace-nowrap transition-colors sm:px-3",
               isActive(pathname, link.href, link.exact)

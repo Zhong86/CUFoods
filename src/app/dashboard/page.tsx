@@ -7,6 +7,7 @@ import { LiveOrders } from "@/components/live-orders";
 import { OrderStatusBadge } from "@/components/order-status-badge";
 import { OrderActions } from "@/components/tenant/order-actions";
 import { shopStatus } from "@/components/tenant/shop-status";
+import { TenantTour } from "@/components/tenant/tenant-tour";
 import { requireRole } from "@/lib/auth";
 import { formatPrice } from "@/lib/format";
 import { acceptDeadline, countsAsIncome, isActive } from "@/lib/order-status";
@@ -47,7 +48,7 @@ async function Dashboard({ searchParams }: Pick<PageProps<"/dashboard">, "search
   const tenant = await getOwnedTenant(user.id);
   if (!tenant) redirect("/dashboard/setup");
 
-  const [orders, { created }] = await Promise.all([getShopOrdersToday(tenant.id), searchParams]);
+  const [orders, { created, tour }] = await Promise.all([getShopOrdersToday(tenant.id), searchParams]);
   const open = orders.filter((o) => isActive(o.status));
   const done = orders.filter((o) => !isActive(o.status));
 
@@ -61,6 +62,7 @@ async function Dashboard({ searchParams }: Pick<PageProps<"/dashboard">, "search
 
   return (
     <div className="space-y-6">
+      <TenantTour tenantId={tenant.id} start={Boolean(created)} replay={Boolean(tour)} />
       {created && (
         <p role="status" className="rounded-lg bg-green-50 p-3 text-sm text-green-800">
           Tokomu sudah dibuat. Selanjutnya admin akan meninjaunya sebelum tampil untuk mahasiswa.
@@ -71,6 +73,7 @@ async function Dashboard({ searchParams }: Pick<PageProps<"/dashboard">, "search
       {!live && (
         <Link
           href="/dashboard/settings"
+          data-tour="status"
           className={`flex items-center gap-3 rounded-2xl p-4 hover:opacity-90 ${status.tone}`}
         >
           <status.Icon className="size-6 shrink-0" />
@@ -82,7 +85,9 @@ async function Dashboard({ searchParams }: Pick<PageProps<"/dashboard">, "search
         </Link>
       )}
 
-      <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-brand-500 to-brand-700 p-5 text-white shadow-lg sm:p-7">
+      <section
+        data-tour="income"
+        className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-brand-500 to-brand-700 p-5 text-white shadow-lg sm:p-7">
         <Wallet className="absolute -right-4 -bottom-6 size-40 opacity-10" aria-hidden />
         <div className="relative flex flex-wrap items-end justify-between gap-5">
           <div>
@@ -104,7 +109,7 @@ async function Dashboard({ searchParams }: Pick<PageProps<"/dashboard">, "search
       </section>
 
       <section className="space-y-4">
-        <div className="flex flex-wrap items-end justify-between gap-3">
+        <div data-tour="orders" className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <h1 className="font-display text-3xl">Belum selesai</h1>
             <p className="text-sm text-muted">

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import {
   ChevronDown,
+  Compass,
   Info,
   LayoutDashboard,
   LogOut,
@@ -84,6 +85,11 @@ export function UserMenu({ name, email, role }: { name: string; email: string; r
           ) : (
             <Link href="/orders" role="menuitem" onClick={close} className={item}>
               <Receipt className="size-4" /> Pesanan saya
+            </Link>
+          )}
+          {role === "tenant" && (
+            <Link href="/dashboard?tour=1" role="menuitem" onClick={close} className={item}>
+              <Compass className="size-4" /> Panduan dasbor
             </Link>
           )}
           {role === "admin" && (
