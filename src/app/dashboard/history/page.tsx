@@ -37,6 +37,8 @@ const dayLabel = new Intl.DateTimeFormat("id-ID", {
 interface DaySummary {
   date: string;
   orders: ShopOrder[];
+  /** orders that count as sales (same rule as income) */
+  counted: number;
   income: number;
   completed: number;
   cancelled: number;
@@ -62,6 +64,7 @@ async function History({ searchParams }: Pick<PageProps<"/dashboard/history">, "
       return {
         date,
         orders: list,
+        counted: list.filter(countsAsIncome).length,
         income: list.filter(countsAsIncome).reduce((n, o) => n + o.total, 0),
         completed: list.filter((o) => o.status === "completed").length,
         cancelled: list.filter((o) => o.status === "cancelled").length,
@@ -165,7 +168,7 @@ async function History({ searchParams }: Pick<PageProps<"/dashboard/history">, "
                       <span className="tabular-nums">{formatPrice(d.income)}</span>
                     </div>
                   </td>
-                  <td className="p-2 text-right tabular-nums">{d.orders.length}</td>
+                  <td className="p-2 text-right tabular-nums">{d.counted}</td>
                   <td className="hidden p-2 text-right tabular-nums sm:table-cell">{d.completed}</td>
                   <td className="hidden p-2 text-right tabular-nums sm:table-cell">{d.cancelled}</td>
                   <td className="hidden p-2 text-right tabular-nums sm:table-cell">{d.unclaimed}</td>

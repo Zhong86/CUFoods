@@ -1,6 +1,15 @@
 "use client";
 
-import { createContext, useContext, useMemo, useSyncExternalStore, type ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useMemo,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
+import { createClient } from "@/lib/supabase/client";
+import { isSupabaseConfigured } from "@/lib/supabase/config";
 import type { Fulfillment, MenuItem, Tenant } from "@/lib/types";
 import { todayInJakarta } from "@/lib/scheduling";
 
@@ -37,16 +46,43 @@ const CartContext = createContext<CartContextValue | null>(null);
 
 const STORAGE_KEY = "cufoods:cart";
 
+// Shop fields added after a cart may have been saved. An old cart lacks them, so they
+// get safe defaults until the fresh shop details arrive (see refreshShop).
+const TENANT_DEFAULTS: Partial<Tenant> = {
+  closed_weekdays: [],
+  qris_image_url: null,
+  address: null,
+  latitude: null,
+  longitude: null,
+  contact_phone: null,
+};
+
 // Slots are same-day only, so a slot saved on an earlier day is dropped.
 function loadCart(): CartState {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return EMPTY;
     const { day, ...cart } = JSON.parse(raw) as CartState & { day: string };
-    return day === todayInJakarta() ? cart : { ...cart, slotMinutes: null };
+    const tenant = cart.tenant && ({ ...TENANT_DEFAULTS, ...cart.tenant } as Tenant);
+    return { ...cart, tenant, slotMinutes: day === todayInJakarta() ? cart.slotMinutes : null };
   } catch {
     return EMPTY;
   }
+}
+
+/**
+ * The saved cart keeps a copy of the shop, which goes stale (hours, closing days, QRIS…).
+ * Replace it with the shop's current details once per page load.
+ */
+async function refreshShop(tenantId: string) {
+  const { data } = await createClient()
+    .from("tenants")
+    .select("*")
+    .eq("id", tenantId)
+    .maybeSingle<Tenant>();
+  if (!data) return; // closed or hidden: checkout will report it when ordering
+  const fresh = { ...data, open_time: data.open_time.slice(0, 5), close_time: data.close_time.slice(0, 5) };
+  setState((prev) => (prev.tenant?.id === tenantId ? { ...prev, tenant: fresh } : prev));
 }
 
 // localStorage-backed store, shared by every component and kept in sync across tabs.
@@ -88,6 +124,11 @@ export function CartProvider({ children }: { children: ReactNode }) {
   // The server (and hydration) render an empty cart; the saved cart appears right after.
   const state = useSyncExternalStore(subscribe, readCart, () => EMPTY);
   const ready = useSyncExternalStore(noSubscribe, () => true, () => false);
+  const cartShopId = state.tenant?.id;
+
+  useEffect(() => {
+    if (ready && cartShopId && isSupabaseConfigured) void refreshShop(cartShopId);
+  }, [ready, cartShopId]);
 
   const value = useMemo<CartContextValue>(() => {
     // same shop: keep the cart but take the fresh shop details (e.g. a newly added QRIS)
