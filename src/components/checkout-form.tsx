@@ -140,18 +140,16 @@ export function CheckoutForm({ loggedIn, hasPhone }: { loggedIn: boolean; hasPho
 
       <section className="card space-y-2 p-4">
         <h2 className="text-sm font-semibold">Pembayaran</h2>
-        <PaymentOption
-          checked={payment === "qris"}
-          disabled={!acceptsQris}
-          onSelect={() => setPayment("qris")}
-          Icon={QrCode}
-          title="QRIS"
-          body={
-            acceptsQris
-              ? "Scan QR toko setelah memesan, lalu simpan bukti bayarmu."
-              : "Toko ini belum menyediakan QRIS."
-          }
-        />
+        {/* shops without a QR only take cash, so there's nothing to choose */}
+        {acceptsQris && (
+          <PaymentOption
+            checked={payment === "qris"}
+            onSelect={() => setPayment("qris")}
+            Icon={QrCode}
+            title="QRIS"
+            body="Scan QR toko setelah memesan, lalu simpan bukti bayarmu."
+          />
+        )}
         <PaymentOption
           checked={payment === "cash"}
           onSelect={() => setPayment("cash")}
@@ -229,14 +227,12 @@ export function CheckoutForm({ loggedIn, hasPhone }: { loggedIn: boolean; hasPho
 
 function PaymentOption({
   checked,
-  disabled,
   onSelect,
   Icon,
   title,
   body,
 }: {
   checked: boolean;
-  disabled?: boolean;
   onSelect: () => void;
   Icon: typeof QrCode;
   title: string;
@@ -247,14 +243,12 @@ function PaymentOption({
       className={clsx(
         "flex cursor-pointer items-start gap-3 rounded-xl border p-3 text-sm",
         checked ? "border-brand-500 bg-brand-50" : "border-line",
-        disabled && "cursor-not-allowed opacity-50",
       )}
     >
       <input
         type="radio"
         name="payment"
         checked={checked}
-        disabled={disabled}
         onChange={onSelect}
         className="mt-1 accent-brand-500"
       />

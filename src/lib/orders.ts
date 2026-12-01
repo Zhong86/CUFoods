@@ -1,5 +1,5 @@
 // Server-side order reads (RLS limits each user to their own orders / their shop's orders).
-import type { Order, OrderItem, Tenant } from "./types";
+import type { Order, OrderItem, OrderStatus, Tenant } from "./types";
 import { createClient } from "./supabase/server";
 import { todayInJakarta } from "./scheduling";
 
@@ -23,7 +23,24 @@ async function expireUnaccepted(supabase: Awaited<ReturnType<typeof createClient
   await supabase.rpc("expire_unaccepted_orders");
 }
 
-export async function getMyOrders(studentId: string): Promise<StudentOrder[]> {
+const ACTIVE: OrderStatus[] = ["pending", "confirmed", "preparing", "ready"];
+
+/** Past orders: everything, or only completed / only cancelled (incl. not picked up). */
+export type HistoryFilter = "all" | "completed" | "cancelled";
+
+const HISTORY_STATUSES: Record<HistoryFilter, OrderStatus[]> = {
+  all: ["completed", "cancelled", "unclaimed"],
+  completed: ["completed"],
+  cancelled: ["cancelled", "unclaimed"],
+};
+
+/** A student's orders in the given statuses, newest first, rows `from`..`to` (inclusive). */
+async function studentOrders(
+  studentId: string,
+  statuses: OrderStatus[],
+  from: number,
+  to: number,
+): Promise<StudentOrder[]> {
   const supabase = await createClient();
   await expireUnaccepted(supabase);
   const query = (select: string) =>
@@ -31,8 +48,9 @@ export async function getMyOrders(studentId: string): Promise<StudentOrder[]> {
       .from("orders")
       .select(select)
       .eq("student_id", studentId)
+      .in("status", statuses)
       .order("created_at", { ascending: false })
-      .limit(50)
+      .range(from, to)
       .returns<StudentOrder[]>();
 
   const tenantFields = "name, slug, qris_image_url, location, address, latitude, longitude";
@@ -49,6 +67,26 @@ export async function getMyOrders(studentId: string): Promise<StudentOrder[]> {
     review: null,
     tenant: o.tenant && { ...o.tenant, contact_phone: null },
   }));
+}
+
+/** Orders still in progress, newest first. */
+export function getMyActiveOrders(studentId: string): Promise<StudentOrder[]> {
+  return studentOrders(studentId, ACTIVE, 0, 49);
+}
+
+export const HISTORY_PAGE_SIZE = 10;
+
+/** One page (from 1) of finished orders, and whether there are more after it. */
+export async function getMyOrderHistory(
+  studentId: string,
+  page: number,
+  filter: HistoryFilter = "all",
+  pageSize = HISTORY_PAGE_SIZE,
+): Promise<{ orders: StudentOrder[]; hasMore: boolean }> {
+  const from = (page - 1) * pageSize;
+  // one extra row tells whether a next page exists
+  const rows = await studentOrders(studentId, HISTORY_STATUSES[filter], from, from + pageSize);
+  return { orders: rows.slice(0, pageSize), hasMore: rows.length > pageSize };
 }
 
 /** All of today's (WIB) orders for a shop, earliest slot first. */
@@ -84,5 +122,20 @@ export async function getShopOrdersBetween(
     .lte("slot_at", `${toDate}T23:59:59+07:00`)
     .order("slot_at")
     .returns<ShopOrder[]>();
+  return data ?? [];
+}
+
+/** A shop's orders with a student report it hasn't handled yet, oldest report first. */
+export async function getOpenIssues(tenantId: string): Promise<ShopOrder[]> {
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("orders")
+    .select("*, order_items(*), student:profiles(full_name, phone)")
+    .eq("tenant_id", tenantId)
+    .not("issue_reported_at", "is", null)
+    .is("issue_resolved_at", null)
+    .order("issue_reported_at")
+    .returns<ShopOrder[]>();
+  // null too on a database without the reports migration
   return data ?? [];
 }

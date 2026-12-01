@@ -53,6 +53,10 @@ where s.slot >= now() + interval '15 minutes'
 order by s.slot limit 1;
 grant select on next_slot to authenticated;
 
+-- the seed's orders were all "placed" just now; age them so the tests' own orders
+-- don't trip the 10-orders-per-10-minutes limit
+update public.orders set created_at = created_at - interval '1 hour';
+
 \echo '-- student'
 select pg_temp.act_as('andi@cufoods.test');
 set role authenticated;
@@ -276,6 +280,102 @@ select count(*) from (select public.submit_review(o.id, 5, 'Ternyata enak') from
   where r.student_id = auth.uid() and o.tenant_id = 'd0000000-0000-4000-8000-000000000004') x \g /dev/null
 select pg_temp.check('updating a review recomputes the shop rating',
   (select rating = 4.5 and review_count = 2 from public.tenants where slug = 'sushi-wave'));
+reset role;
+
+\echo '-- receipt & reports'
+-- two ready orders for Sari; the tenant finishes the first one just now
+create temp table sari_ready as
+with placed as (
+  insert into public.orders (student_id, tenant_id, fulfillment, slot_at, status)
+  select u.id, 'd0000000-0000-4000-8000-000000000001', 'pickup', now(), 'ready'
+  from auth.users u, generate_series(1, 2) where u.email = 'sari@cufoods.test'
+  returning id
+) select id, row_number() over () as n from placed;
+create temp table sari_done as select id from sari_ready where n = 1;
+grant select on sari_done to authenticated;
+update public.orders set status = 'completed' where id = (select id from sari_done);
+-- and one of her orders from an earlier day
+update public.orders set finished_at = now() - interval '2 days'
+where id = (select order_id from public.reviews r join auth.users u on u.id = r.student_id
+            where u.email = 'sari@cufoods.test' limit 1);
+select pg_temp.act_as('sari@cufoods.test');
+set role authenticated;
+select pg_temp.fails_with('reports close 24 hours after the order finished',
+  format($$select public.report_order_issue(%L, 'x')$$,
+    (select id from public.orders where student_id = auth.uid() and status = 'completed'
+       and finished_at < now() - interval '1 day' and issue_reported_at is null limit 1)),
+  'window has closed');
+select pg_temp.fails_with('report needs a description',
+  format($$select public.report_order_issue(%L, '  ')$$, (select id from sari_done)), 'Describe');
+select public.report_order_issue((select id from sari_done), 'Makanan tidak pernah sampai') \g /dev/null
+select pg_temp.check('student reports a finished order',
+  (select issue_reported_at is not null and issue_note = 'Makanan tidak pernah sampai'
+   from public.orders where id = (select id from sari_done)));
+select pg_temp.fails_with('one report per order',
+  format($$select public.report_order_issue(%L, 'lagi')$$, (select id from sari_done)), 'already reported');
+select pg_temp.fails_with('cannot report an active order',
+  format($$select public.report_order_issue(%L, 'x')$$,
+    (select id from public.orders where student_id = auth.uid() and status not in ('completed', 'unclaimed', 'cancelled') limit 1)),
+  'Only finished');
+select pg_temp.fails_with('student cannot resolve their own report',
+  format($$select public.resolve_order_issue(%L)$$, (select id from sari_done)), 'No open report');
+reset role;
+select id as ready_id from sari_ready where n = 2 \gset
+select pg_temp.act_as('sari@cufoods.test');
+set role authenticated;
+select public.confirm_order_received(:'ready_id') \g /dev/null
+select pg_temp.check('student confirms receipt of a ready order',
+  (select status = 'completed' and received_at is not null and finished_at is not null
+   from public.orders where id = :'ready_id'));
+select pg_temp.fails_with('cannot confirm a completed order again',
+  format($$select public.confirm_order_received(%L)$$, :'ready_id'), 'can''t be confirmed');
+reset role;
+select pg_temp.act_as((select u.email from auth.users u join public.tenants t on t.owner_id = u.id
+  join public.orders o on o.tenant_id = t.id where o.id = (select id from sari_done)));
+set role authenticated;
+select public.resolve_order_issue((select id from sari_done)) \g /dev/null
+select pg_temp.check('tenant resolves the report',
+  (select issue_resolved_at is not null from public.orders where id = (select id from sari_done)));
+reset role;
+
+\echo '-- order rate limit'
+-- room to book: reopen the closed slot and the shop, clear Andi's pending orders
+update public.tenants set closed_weekdays = '{}' where slug = 'local-bites-bistro';
+delete from public.slot_quotas
+where tenant_id = 'd0000000-0000-4000-8000-000000000001' and slot_time = ((select slot from empty_slot) at time zone 'Asia/Jakarta')::time;
+insert into public.slot_quotas values ('d0000000-0000-4000-8000-000000000001', ((select slot from empty_slot) at time zone 'Asia/Jakarta')::time, 20);
+update public.orders set status = 'cancelled', created_at = created_at - interval '1 hour'
+where student_id = (select id from auth.users where email = 'andi@cufoods.test');
+select pg_temp.act_as('andi@cufoods.test');
+set role authenticated;
+select count(*) from (
+  select public.place_order('d0000000-0000-4000-8000-000000000001', 'pickup', (select slot from empty_slot),
+    jsonb_build_array(jsonb_build_object('menu_item_id', (select id from public.menu_items where name = 'Iced Lemon Tea'), 'quantity', 1)))
+  from generate_series(1, 5)) x \g /dev/null
+select pg_temp.fails_with('at most 5 orders waiting for the tenant',
+  format($$select public.place_order('d0000000-0000-4000-8000-000000000001', 'pickup', %L, %L)$$,
+    (select slot from empty_slot),
+    jsonb_build_array(jsonb_build_object('menu_item_id', (select id from public.menu_items where name = 'Iced Lemon Tea'), 'quantity', 1))),
+  'Too many pending');
+reset role;
+update public.orders set status = 'cancelled'
+where student_id = (select id from auth.users where email = 'andi@cufoods.test') and status = 'pending';
+select pg_temp.act_as('andi@cufoods.test');
+set role authenticated;
+select count(*) from (
+  select public.place_order('d0000000-0000-4000-8000-000000000001', 'pickup', (select slot from empty_slot),
+    jsonb_build_array(jsonb_build_object('menu_item_id', (select id from public.menu_items where name = 'Iced Lemon Tea'), 'quantity', 1)))
+  from generate_series(1, 5)) x \g /dev/null
+reset role;
+update public.orders set status = 'cancelled'
+where student_id = (select id from auth.users where email = 'andi@cufoods.test') and status = 'pending';
+select pg_temp.act_as('andi@cufoods.test');
+set role authenticated;
+select pg_temp.fails_with('at most 10 orders per 10 minutes',
+  format($$select public.place_order('d0000000-0000-4000-8000-000000000001', 'pickup', %L, %L)$$,
+    (select slot from empty_slot),
+    jsonb_build_array(jsonb_build_object('menu_item_id', (select id from public.menu_items where name = 'Iced Lemon Tea'), 'quantity', 1))),
+  'Too many orders');
 reset role;
 
 \echo 'all checks passed'

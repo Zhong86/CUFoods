@@ -88,6 +88,15 @@ export interface Order {
   /** set when the system cancelled it: "not_accepted" */
   cancel_reason: string | null;
   created_at: string;
+  /** when it became completed or unclaimed; a problem can be reported for 24 hours after */
+  finished_at: string | null;
+  /** set when the student (not the tenant) confirmed they got the food */
+  received_at: string | null;
+  /** the student says something went wrong, e.g. the food never arrived */
+  issue_reported_at: string | null;
+  issue_note: string | null;
+  /** the tenant marked the report as handled */
+  issue_resolved_at: string | null;
 }
 
 export interface OrderItem {

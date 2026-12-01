@@ -31,6 +31,9 @@ const FRIENDLIER: Record<string, string> = {
   "Invalid quantity": "Jumlah pesanan tidak valid.",
   "This tenant does not accept QRIS": "Toko ini belum menerima QRIS. Pilih bayar tunai.",
   "This tenant is closed today": "Toko ini libur hari ini.",
+  "Too many orders, try again later": "Kamu terlalu sering memesan. Tunggu beberapa menit lalu coba lagi.",
+  "Too many pending orders":
+    "Kamu masih punya 5 pesanan yang menunggu tenant. Tunggu sampai diterima sebelum memesan lagi.",
 };
 
 function translate(message: string) {

@@ -28,3 +28,14 @@ export async function setOrderStatus(
   revalidatePath("/dashboard");
   return {};
 }
+
+/** The tenant has sorted out a student's report (refund, re-delivery, …). */
+export async function resolveIssue(orderId: string): Promise<{ error?: string }> {
+  const user = await getCurrentUser();
+  if (user?.role !== "tenant") return { error: "Hanya pemilik toko yang bisa mengubah pesanan." };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("resolve_order_issue", { p_order_id: orderId });
+  if (error) return { error: "Laporan ini sudah ditandai selesai. Muat ulang halaman." };
+  revalidatePath("/dashboard");
+  return {};
+}

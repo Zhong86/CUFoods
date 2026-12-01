@@ -37,6 +37,8 @@ interface CartContextValue extends CartState {
   setQuantity: (itemId: string, quantity: number) => void;
   setFulfillment: (tenant: Tenant, fulfillment: Fulfillment) => void;
   setSlot: (tenant: Tenant, minutes: number | null) => void;
+  /** replace the cart with these lines (ordering a past order again) */
+  fill: (tenant: Tenant, lines: CartLine[]) => void;
   clear: () => void;
 }
 
@@ -70,18 +72,23 @@ function loadCart(): CartState {
   }
 }
 
-/**
- * The saved cart keeps a copy of the shop, which goes stale (hours, closing days, QRIS…).
- * Replace it with the shop's current details once per page load.
- */
-async function refreshShop(tenantId: string) {
+/** A shop's current details as the cart stores them ("HH:MM" times), or null if hidden. */
+export async function fetchShop(tenantId: string): Promise<Tenant | null> {
   const { data } = await createClient()
     .from("tenants")
     .select("*")
     .eq("id", tenantId)
     .maybeSingle<Tenant>();
-  if (!data) return; // closed or hidden: checkout will report it when ordering
-  const fresh = { ...data, open_time: data.open_time.slice(0, 5), close_time: data.close_time.slice(0, 5) };
+  return data && { ...data, open_time: data.open_time.slice(0, 5), close_time: data.close_time.slice(0, 5) };
+}
+
+/**
+ * The saved cart keeps a copy of the shop, which goes stale (hours, closing days, QRIS…).
+ * Replace it with the shop's current details once per page load.
+ */
+async function refreshShop(tenantId: string) {
+  const fresh = await fetchShop(tenantId);
+  if (!fresh) return; // closed or hidden: checkout will report it when ordering
   setState((prev) => (prev.tenant?.id === tenantId ? { ...prev, tenant: fresh } : prev));
 }
 
@@ -166,6 +173,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
         setState((prev) => ({ ...forTenant(prev, tenant), fulfillment })),
       setSlot: (tenant, slotMinutes) =>
         setState((prev) => ({ ...forTenant(prev, tenant), slotMinutes })),
+      fill: (tenant, lines) => setState(() => ({ ...EMPTY, tenant, lines })),
       clear: () => setState(() => EMPTY),
     };
   }, [state, ready]);

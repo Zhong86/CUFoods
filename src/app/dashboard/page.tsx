@@ -2,16 +2,16 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import clsx from "clsx";
-import { Bike, Footprints, MessageCircle, UtensilsCrossed, Wallet } from "lucide-react";
+import { AlertTriangle, Bike, Footprints, MessageCircle, UtensilsCrossed, Wallet } from "lucide-react";
 import { LiveOrders } from "@/components/live-orders";
 import { OrderStatusBadge } from "@/components/order-status-badge";
-import { OrderActions } from "@/components/tenant/order-actions";
+import { OrderActions, ResolveIssueButton } from "@/components/tenant/order-actions";
 import { shopStatus } from "@/components/tenant/shop-status";
 import { TenantTour } from "@/components/tenant/tenant-tour";
 import { requireRole } from "@/lib/auth";
 import { formatPrice } from "@/lib/format";
 import { acceptDeadline, countsAsIncome, isActive } from "@/lib/order-status";
-import { getShopOrdersToday, type ShopOrder } from "@/lib/orders";
+import { getOpenIssues, getShopOrdersToday, type ShopOrder } from "@/lib/orders";
 import { formatSlot, minutesInJakarta } from "@/lib/scheduling";
 import { getOwnedTenant } from "@/lib/tenants";
 import type { Fulfillment } from "@/lib/types";
@@ -48,7 +48,11 @@ async function Dashboard({ searchParams }: Pick<PageProps<"/dashboard">, "search
   const tenant = await getOwnedTenant(user.id);
   if (!tenant) redirect("/dashboard/setup");
 
-  const [orders, { created, tour }] = await Promise.all([getShopOrdersToday(tenant.id), searchParams]);
+  const [orders, issues, { created, tour }] = await Promise.all([
+    getShopOrdersToday(tenant.id),
+    getOpenIssues(tenant.id),
+    searchParams,
+  ]);
   const open = orders.filter((o) => isActive(o.status));
   const done = orders.filter((o) => !isActive(o.status));
 
@@ -84,6 +88,8 @@ async function Dashboard({ searchParams }: Pick<PageProps<"/dashboard">, "search
           <span className="text-sm font-semibold whitespace-nowrap underline">Pengaturan</span>
         </Link>
       )}
+
+      {issues.length > 0 && <OpenIssues orders={issues} />}
 
       <section
         data-tour="income"
@@ -158,6 +164,65 @@ async function Dashboard({ searchParams }: Pick<PageProps<"/dashboard">, "search
   );
 }
 
+const reportedFormat = new Intl.DateTimeFormat("id-ID", {
+  timeZone: "Asia/Jakarta",
+  weekday: "short",
+  day: "numeric",
+  month: "short",
+  hour: "2-digit",
+  minute: "2-digit",
+});
+
+// Students who say an order went wrong after it was finished (e.g. never arrived).
+// Shown until the tenant marks each one handled, whatever day the order was.
+function OpenIssues({ orders }: { orders: ShopOrder[] }) {
+  return (
+    <section className="space-y-2 rounded-2xl border border-red-200 bg-red-50 p-4">
+      <h2 className="flex items-center gap-2 font-semibold text-red-800">
+        <AlertTriangle className="size-5" /> Laporan pelanggan ({orders.length})
+      </h2>
+      <p className="text-sm text-red-800/80">
+        Pelanggan ini bilang pesanannya bermasalah. Hubungi mereka, selesaikan (antar ulang atau
+        kembalikan uang), lalu tandai sudah ditangani.
+      </p>
+      <ul className="space-y-2">
+        {orders.map((order) => {
+          const phone = order.student?.phone?.replace(/\D/g, "").replace(/^0/, "62");
+          return (
+            <li key={order.id} className="flex flex-wrap items-center gap-3 rounded-xl bg-white p-3">
+              <div className="min-w-0 flex-1 text-sm">
+                <p className="font-semibold">
+                  #{order.order_no} · {order.student?.full_name ?? "Mahasiswa"} ·{" "}
+                  {formatPrice(order.total)}
+                </p>
+                <p>“{order.issue_note}”</p>
+                <p className="text-xs text-muted">
+                  Pesanan {reportedFormat.format(new Date(order.slot_at))} · dilaporkan{" "}
+                  {reportedFormat.format(new Date(order.issue_reported_at!))}
+                  {phone && (
+                    <>
+                      {" · "}
+                      <a
+                        href={`https://wa.me/${phone}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 text-green-700 hover:underline"
+                      >
+                        <MessageCircle className="size-3" /> WhatsApp
+                      </a>
+                    </>
+                  )}
+                </p>
+              </div>
+              <ResolveIssueButton orderId={order.id} />
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
 // group by slot so the kitchen sees what is due together (orders arrive sorted by slot)
 function groupBySlot(orders: ShopOrder[]): [number, ShopOrder[]][] {
   const bySlot = new Map<number, ShopOrder[]>();
@@ -195,6 +260,13 @@ function ShopOrderCard({ order, showTime }: { order: ShopOrder; showTime?: boole
       )}
       {order.cancel_reason === "not_accepted" && (
         <p className="text-xs text-muted">Batal otomatis: tidak diterima tepat waktu.</p>
+      )}
+      {order.received_at && <p className="text-xs text-green-700">✅ Pelanggan mengonfirmasi sudah diterima.</p>}
+      {order.issue_reported_at && (
+        <p className="rounded-lg bg-red-50 px-2 py-1 text-xs text-red-700">
+          ⚠️ Dilaporkan pelanggan: “{order.issue_note}”
+          {order.issue_resolved_at ? " · sudah ditangani" : ""}
+        </p>
       )}
 
       <ul className="text-sm">

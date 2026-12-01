@@ -5,6 +5,7 @@ import Link from "next/link";
 import {
   ChevronDown,
   Compass,
+  History,
   Info,
   LayoutDashboard,
   LogOut,
@@ -83,9 +84,14 @@ export function UserMenu({ name, email, role }: { name: string; email: string; r
               <LayoutDashboard className="size-4" /> Dasbor tenant
             </Link>
           ) : (
-            <Link href="/orders" role="menuitem" onClick={close} className={item}>
-              <Receipt className="size-4" /> Pesanan saya
-            </Link>
+            <>
+              <Link href="/orders" role="menuitem" onClick={close} className={item}>
+                <Receipt className="size-4" /> Pesanan saya
+              </Link>
+              <Link href="/orders/history" role="menuitem" onClick={close} className={item}>
+                <History className="size-4" /> Riwayat pesanan
+              </Link>
+            </>
           )}
           {role === "tenant" && (
             <Link href="/dashboard?tour=1" role="menuitem" onClick={close} className={item}>

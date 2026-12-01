@@ -7,6 +7,7 @@ import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { getCurrentUser } from "@/lib/auth";
 import { safeNext } from "@/lib/redirects";
+import { clientIp, hitAll, tooManyMessage } from "@/lib/rate-limit";
 
 export interface FormState {
   error?: string;
@@ -41,6 +42,14 @@ export async function login(_prev: FormState, formData: FormData): Promise<FormS
   const password = String(formData.get("password") ?? "");
   const values = { email };
 
+  // slows down password guessing: per account and per address
+  const ip = await clientIp();
+  const wait = hitAll([
+    { key: `login:${email.toLowerCase()}`, limit: 5, windowSeconds: 15 * 60 },
+    { key: `login-ip:${ip}`, limit: 20, windowSeconds: 15 * 60 },
+  ]);
+  if (wait) return { values, error: tooManyMessage(wait) };
+
   const supabase = await createClient();
   const { error } = await supabase.auth.signInWithPassword({ email, password });
   if (error) {
@@ -69,6 +78,9 @@ export async function signup(_prev: FormState, formData: FormData): Promise<Form
   if (password.length < MIN_PASSWORD) {
     return { values, error: `Kata sandi minimal ${MIN_PASSWORD} karakter.` };
   }
+
+  const wait = hitAll([{ key: `signup-ip:${await clientIp()}`, limit: 5, windowSeconds: 60 * 60 }]);
+  if (wait) return { values, error: tooManyMessage(wait) };
 
   const next = role === "tenant" ? "/dashboard" : "/";
   const supabase = await createClient();
@@ -108,6 +120,13 @@ export async function requestPasswordReset(
 ): Promise<FormState> {
   if (!isSupabaseConfigured) return NOT_CONFIGURED;
   const email = field(formData, "email");
+  // each request sends an email: keep it from being used to flood someone's inbox
+  const wait = hitAll([
+    { key: `reset:${email.toLowerCase()}`, limit: 3, windowSeconds: 15 * 60 },
+    { key: `reset-ip:${await clientIp()}`, limit: 10, windowSeconds: 60 * 60 },
+  ]);
+  if (wait) return { error: tooManyMessage(wait) };
+
   const supabase = await createClient();
   await supabase.auth.resetPasswordForEmail(email, {
     redirectTo: `${await siteUrl()}/auth/confirm?next=/account/reset-password`,

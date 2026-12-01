@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import type { OrderStatus } from "@/lib/types";
 import { NEXT_STATUS, TENANT_CAN_CANCEL } from "@/lib/order-status";
-import { setOrderStatus } from "@/app/dashboard/orders/actions";
+import { resolveIssue, setOrderStatus } from "@/app/dashboard/orders/actions";
 
 export function OrderActions({ orderId, status }: { orderId: string; status: OrderStatus }) {
   const [pending, startTransition] = useTransition();
@@ -54,6 +54,33 @@ export function OrderActions({ orderId, status }: { orderId: string; status: Ord
         </button>
       )}
       {error && <p className="w-full text-right text-xs text-red-600">{error}</p>}
+    </div>
+  );
+}
+
+/** "Sudah ditangani": the tenant has sorted out a student's report. */
+export function ResolveIssueButton({ orderId }: { orderId: string }) {
+  const [pending, startTransition] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+
+  return (
+    <div className="text-right">
+      <button
+        type="button"
+        disabled={pending}
+        onClick={() => {
+          if (!confirm("Tandai laporan ini sudah ditangani? Pelanggan akan melihatnya.")) return;
+          setError(null);
+          startTransition(async () => {
+            const result = await resolveIssue(orderId);
+            if (result.error) setError(result.error);
+          });
+        }}
+        className="rounded-lg border border-red-300 bg-white px-3 py-1.5 text-sm font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50"
+      >
+        {pending ? "Menyimpan…" : "Sudah ditangani"}
+      </button>
+      {error && <p className="text-xs text-red-600">{error}</p>}
     </div>
   );
 }

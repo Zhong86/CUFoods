@@ -52,3 +52,22 @@ export function countsAsIncome(order: Pick<Order, "status" | "paid_at">) {
 export function isActive(status: OrderStatus) {
   return status !== "completed" && status !== "cancelled" && status !== "unclaimed";
 }
+
+/** How long after an order is finished the student can still report a problem. */
+export const REPORT_WINDOW_HOURS = 24;
+
+/** The student can say "I got it" once the food is being made (matches confirm_order_received). */
+export function canConfirmReceived(status: OrderStatus) {
+  return status === "preparing" || status === "ready";
+}
+
+/** Whether the student can still report this order (matches report_order_issue). */
+export function canReportIssue(
+  order: Pick<Order, "status" | "finished_at" | "slot_at" | "issue_reported_at">,
+  now = Date.now(),
+) {
+  if (order.status !== "completed" && order.status !== "unclaimed") return false;
+  if (order.issue_reported_at) return false;
+  const finished = new Date(order.finished_at ?? order.slot_at).getTime();
+  return now <= finished + REPORT_WINDOW_HOURS * 3_600_000;
+}
