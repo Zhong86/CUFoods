@@ -38,7 +38,8 @@ The UI currently runs on mock data (`src/lib/mock-data.ts`), so it works without
 (one waiting for approval), menus, and today's orders around the current time.
 Paste it into the SQL Editor after the migrations; re-running it resets that data.
 The accounts and their shared password are listed at the top of the file.
-**Never run it on the production project.**
+**Never run it on the production project.** To take the test data out again, run
+`supabase/remove-seed.sql` in the SQL Editor (real accounts and shops are kept).
 
 ### Checking the database locally
 

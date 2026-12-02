@@ -87,15 +87,8 @@ export async function deleteMenuItem(itemId: string): Promise<{ error?: string }
     .select("image_url")
     .maybeSingle();
 
-  if (error) {
-    // order_items keeps a reference to items that were ordered before
-    return {
-      error:
-        error.code === "23503"
-          ? "Menu ini pernah dipesan, jadi tidak bisa dihapus. Sembunyikan saja."
-          : error.message,
-    };
-  }
+  // past orders keep the item's name and price, so ordered items can be deleted too
+  if (error) return { error: error.message };
   await removeImage(deleted?.image_url ?? null);
   updateTag(CATALOG_TAG);
   revalidatePath("/dashboard/menu");

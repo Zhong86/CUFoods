@@ -77,7 +77,7 @@ export function TenantBrowser({
 
   return (
     <div>
-      <div className="card flex flex-col gap-3 p-3 md:flex-row md:items-center">
+      <div data-tour="search" className="card flex flex-col gap-3 p-3 md:flex-row md:items-center">
         <label className="flex flex-1 items-center gap-2 rounded-xl border border-line px-3 py-2">
           <Search className="size-4 text-muted" />
           <input
@@ -113,7 +113,7 @@ export function TenantBrowser({
         </div>
       </div>
 
-      <div className="mt-3 flex flex-wrap gap-2">
+      <div data-tour="options" className="mt-3 flex w-fit flex-wrap gap-2">
         {FULFILLMENT_OPTIONS.map(({ value, label }) => (
           <button
             key={value}
@@ -143,7 +143,7 @@ export function TenantBrowser({
                   href={`/tenants/${d.tenant.slug}`}
                   className="flex items-center gap-3 p-3 hover:bg-brand-50"
                 >
-                  <FoodImage src={null} name={d.name} className="size-10 shrink-0 rounded-lg" emojiClassName="text-xl" />
+                  <FoodImage src={null} name={d.name} className="size-10 shrink-0 rounded-lg" />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-medium">{d.name}</span>
                     <span className="block truncate text-xs text-muted">{d.tenant.name}</span>
@@ -162,10 +162,11 @@ export function TenantBrowser({
         <h2 className="mt-5 mb-2 text-sm font-semibold">Tenant</h2>
       )}
       <div className={clsx("grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 lg:grid-cols-4", q === "" && "mt-4")}>
-        {visible.map(({ tenant, prices }) => (
+        {visible.map(({ tenant, prices }, i) => (
           <Link
             key={tenant.id}
             href={`/tenants/${tenant.slug}`}
+            data-tour={i === 0 ? "tenant" : undefined}
             className="card group overflow-hidden transition hover:-translate-y-0.5 hover:shadow-md"
           >
             <FoodImage src={tenant.image_url} name={tenant.name} className="aspect-[4/3] w-full" />

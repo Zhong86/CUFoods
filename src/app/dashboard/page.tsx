@@ -66,7 +66,8 @@ async function Dashboard({ searchParams }: Pick<PageProps<"/dashboard">, "search
 
   return (
     <div className="space-y-6">
-      <TenantTour tenantId={tenant.id} start={Boolean(created)} replay={Boolean(tour)} />
+      {/* keyed so a replay from the Info button remounts it, even after it was closed here */}
+      <TenantTour key={tour ? "replay" : "first"} tenantId={tenant.id} replay={Boolean(tour)} />
       {created && (
         <p role="status" className="rounded-lg bg-green-50 p-3 text-sm text-green-800">
           Tokomu sudah dibuat. Selanjutnya admin akan meninjaunya sebelum tampil untuk mahasiswa.
@@ -271,7 +272,7 @@ function ShopOrderCard({ order, showTime }: { order: ShopOrder; showTime?: boole
 
       <ul className="text-sm">
         {order.order_items.map((item) => (
-          <li key={item.menu_item_id} className="flex justify-between gap-2">
+          <li key={item.id} className="flex justify-between gap-2">
             <span>
               <b>{item.quantity}×</b> {item.name}
             </span>

@@ -1,13 +1,12 @@
 "use client";
 
-import { useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import clsx from "clsx";
 import { Info, ShoppingBag } from "lucide-react";
 import type { Role } from "@/lib/types";
 import { useCart } from "./cart-provider";
-import { InfoDialog } from "./info-dialog";
+import { BuyerTour, startBuyerTour } from "./buyer-tour";
 import { UserMenu } from "./auth/user-menu";
 
 interface NavUser {
@@ -17,8 +16,15 @@ interface NavUser {
 }
 
 const LINKS: Record<Role | "guest", { href: string; label: string; exact?: boolean; tour?: string }[]> = {
-  guest: [{ href: "/", label: "Makanan" }],
-  student: [{ href: "/", label: "Makanan" }],
+  // guests are sent to log in first, then land on their orders
+  guest: [
+    { href: "/", label: "Makanan" },
+    { href: "/orders", label: "Pesanan saya", tour: "nav-orders" },
+  ],
+  student: [
+    { href: "/", label: "Makanan" },
+    { href: "/orders", label: "Pesanan saya", tour: "nav-orders" },
+  ],
   tenant: [
     { href: "/dashboard", label: "Dasbor", exact: true },
     { href: "/dashboard/menu", label: "Menu", tour: "nav-menu" },
@@ -27,6 +33,7 @@ const LINKS: Record<Role | "guest", { href: string; label: string; exact?: boole
   ],
   admin: [
     { href: "/", label: "Makanan" },
+    { href: "/orders", label: "Pesanan saya", tour: "nav-orders" },
     { href: "/admin", label: "Persetujuan" },
   ],
 };
@@ -39,8 +46,8 @@ function isActive(pathname: string, href: string, exact?: boolean) {
 /** Links, cart and account area of the navbar, depending on who is signed in. */
 export function NavContent({ user }: { user: NavUser | null }) {
   const pathname = usePathname();
+  const router = useRouter();
   const { itemCount } = useCart();
-  const [infoOpen, setInfoOpen] = useState(false);
   const role = user?.role ?? "guest";
 
   return (
@@ -58,7 +65,9 @@ export function NavContent({ user }: { user: NavUser | null }) {
                 : "hover:text-brand-600",
             )}
           >
-            {link.label}
+            {/* "Pesanan saya" shortens to "Pesanan" on phones so the bar fits */}
+            {link.label.replace(/ saya$/, "")}
+            {link.label.endsWith(" saya") && <span className="hidden sm:inline"> saya</span>}
           </Link>
         ))}
       </nav>
@@ -67,30 +76,44 @@ export function NavContent({ user }: { user: NavUser | null }) {
       {role !== "tenant" && (
         <Link
           href="/checkout"
-          aria-label="Keranjang"
-          className="relative grid size-9 shrink-0 place-items-center rounded-full hover:bg-brand-50"
+          data-tour="cart"
+          aria-label={itemCount > 0 ? `Keranjang, ${itemCount} item` : "Keranjang"}
+          className={clsx(
+            "flex h-9 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-sm font-semibold transition-colors",
+            itemCount > 0
+              ? "bg-brand-500 text-white shadow-md shadow-brand-500/30 hover:bg-brand-600"
+              : "border border-line text-ink hover:border-brand-500 hover:text-brand-600",
+          )}
         >
           <ShoppingBag className="size-5" />
+          <span className="hidden sm:inline">Keranjang</span>
           {itemCount > 0 && (
-            <span className="absolute -top-0.5 -right-0.5 grid size-4 place-items-center rounded-full bg-brand-500 text-[10px] font-bold text-white">
+            // keyed by the count so it pops again on every add
+            <span
+              key={itemCount}
+              className="grid min-w-5 animate-cart-bump place-items-center rounded-full bg-white px-1 text-xs font-bold text-brand-700"
+            >
               {itemCount}
             </span>
           )}
         </Link>
       )}
 
+      {/* replays the walkthrough: the dashboard's for tenants, the home page's for everyone else */}
+      <button
+        type="button"
+        onClick={role === "tenant" ? () => router.push("/dashboard?tour=1") : startBuyerTour}
+        aria-label="Panduan"
+        data-tour="info"
+        className="grid size-9 shrink-0 place-items-center rounded-full hover:bg-brand-50"
+      >
+        <Info className="size-5" />
+      </button>
+
       {user ? (
         <UserMenu name={user.name} email={user.email} role={user.role} />
       ) : (
         <div className="flex items-center gap-2 sm:gap-3">
-          <button
-            type="button"
-            onClick={() => setInfoOpen(true)}
-            aria-label="Info"
-            className="grid size-9 place-items-center rounded-full hover:bg-brand-50"
-          >
-            <Info className="size-5" />
-          </button>
           <Link href="/login" className="text-sm whitespace-nowrap hover:text-brand-600">
             Masuk
           </Link>
@@ -100,9 +123,11 @@ export function NavContent({ user }: { user: NavUser | null }) {
           >
             Daftar
           </Link>
-          <InfoDialog open={infoOpen} onClose={() => setInfoOpen(false)} />
         </div>
       )}
+
+      {/* tenants have their own dashboard tour */}
+      {role !== "tenant" && <BuyerTour signedIn={Boolean(user)} />}
     </>
   );
 }

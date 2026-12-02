@@ -14,7 +14,7 @@ import type { StudentOrder } from "@/lib/orders";
 import { FULFILLMENT_OPTIONS, TIME_ZONE, minutesInJakarta, formatSlot, todayInJakarta } from "@/lib/scheduling";
 import { whatsappUrl } from "@/lib/whatsapp";
 
-// One of the student's orders, on /orders and /orders/history.
+// One of the student's orders, on /orders.
 
 const dateFormat = new Intl.DateTimeFormat("id-ID", {
   timeZone: TIME_ZONE,
@@ -26,12 +26,9 @@ const dateFormat = new Intl.DateTimeFormat("id-ID", {
 export function OrderCard({
   order,
   highlight,
-  openPayment,
 }: {
   order: StudentOrder;
   highlight?: boolean;
-  /** open the QRIS popup right away (just after checkout) */
-  openPayment?: boolean;
 }) {
   const slot = new Date(order.slot_at);
   const isToday = todayInJakarta(slot) === todayInJakarta();
@@ -98,7 +95,7 @@ export function OrderCard({
 
       <ul className="text-sm">
         {order.order_items.map((item) => (
-          <li key={item.menu_item_id} className="flex justify-between">
+          <li key={item.id} className="flex justify-between">
             <span>
               {item.name} × {item.quantity}
             </span>
@@ -107,7 +104,7 @@ export function OrderCard({
         ))}
       </ul>
 
-      <Payment order={order} autoOpen={openPayment} />
+      <Payment order={order} />
 
       {order.status === "completed" && order.tenant && (
         <ReviewForm orderId={order.id} shopName={order.tenant.name} existing={order.review} />
@@ -134,7 +131,9 @@ export function OrderCard({
         {!isActive(order.status) && order.tenant && (
           <ReorderButton
             tenantId={order.tenant_id}
-            items={order.order_items.map((i) => ({ menuItemId: i.menu_item_id, quantity: i.quantity }))}
+            items={order.order_items.flatMap((i) =>
+              i.menu_item_id ? [{ menuItemId: i.menu_item_id, quantity: i.quantity }] : [],
+            )}
           />
         )}
       </div>
@@ -148,7 +147,7 @@ const timeFormat = new Intl.DateTimeFormat("id-ID", {
   minute: "2-digit",
 });
 
-function Payment({ order, autoOpen }: { order: StudentOrder; autoOpen?: boolean }) {
+function Payment({ order }: { order: StudentOrder }) {
   if (order.payment_method === "cash") {
     return (
       <p className="flex items-center gap-2 rounded-lg bg-surface p-2 text-sm text-muted">
@@ -166,6 +165,14 @@ function Payment({ order, autoOpen }: { order: StudentOrder; autoOpen?: boolean 
     );
   }
   if (order.status === "cancelled") return null;
+  // a pending order may still be rejected or cancel itself: pay once it's accepted
+  if (order.status === "pending") {
+    return (
+      <p className="flex items-center gap-2 rounded-lg bg-surface p-2 text-sm text-muted">
+        <QrCode className="size-4 shrink-0" /> QRIS · bayar setelah tenant menerima pesananmu
+      </p>
+    );
+  }
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-amber-50 p-2 text-sm text-amber-900">
       <span className="flex items-center gap-2">
@@ -177,7 +184,6 @@ function Payment({ order, autoOpen }: { order: StudentOrder; autoOpen?: boolean 
           shopName={order.tenant.name}
           qrUrl={order.tenant.qris_image_url}
           total={order.total}
-          autoOpen={autoOpen}
         />
       ) : (
         <span className="text-xs">QR toko tidak tersedia, bayar langsung ke tenant.</span>

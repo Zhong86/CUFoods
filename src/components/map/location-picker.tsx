@@ -161,7 +161,8 @@ export default function LocationPicker({ initial }: { initial: PickedLocation | 
         <button
           type="button"
           onClick={useMyLocation}
-          className="absolute right-2 bottom-2 z-[1000] inline-flex items-center gap-1 rounded-lg bg-white px-2.5 py-1.5 text-xs font-medium shadow hover:bg-zinc-50"
+          // above the map credits in the corner, outlined so it stands out from the map
+          className="absolute right-2 bottom-8 z-[1000] inline-flex items-center gap-1 rounded-lg border-2 border-brand-500 bg-white px-2.5 py-1.5 text-xs font-semibold text-brand-700 shadow-md hover:bg-brand-50"
         >
           <Crosshair className="size-3.5" /> Lokasi saya
         </button>

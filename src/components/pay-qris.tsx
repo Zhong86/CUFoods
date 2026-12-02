@@ -14,15 +14,13 @@ export function PayQris({
   shopName,
   qrUrl,
   total,
-  autoOpen = false,
 }: {
   orderId: string;
   shopName: string;
   qrUrl: string;
   total: number;
-  autoOpen?: boolean;
 }) {
-  const [open, setOpen] = useState(autoOpen);
+  const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const ref = useRef<HTMLDialogElement>(null);
@@ -87,7 +85,10 @@ export function PayQris({
             <p className="text-3xl font-bold tabular-nums text-brand-700">{formatPrice(total)}</p>
           </div>
 
-          <ol className="mt-4 list-decimal space-y-1 pl-5 text-sm text-muted">
+          <p className="mt-4 text-sm text-muted">
+            Pesananmu sudah diterima tenant. Bayar sekarang, atau saat makananmu diterima.
+          </p>
+          <ol className="mt-3 list-decimal space-y-1 pl-5 text-sm text-muted">
             <li>Scan QR di atas dengan aplikasi bank atau e-wallet.</li>
             <li>Bayar sesuai jumlah di atas.</li>
             <li>

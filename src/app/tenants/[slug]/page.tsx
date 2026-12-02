@@ -50,7 +50,6 @@ async function TenantContent({ params }: Pick<PageProps<"/tenants/[slug]">, "par
             src={tenant.image_url}
             name={tenant.name}
             className="h-48 w-full sm:h-64"
-            emojiClassName="text-8xl"
           />
           <div className="absolute inset-0 flex flex-col justify-end bg-gradient-to-t from-black/70 via-black/20 to-transparent p-5 text-white">
             <h1 className="text-2xl font-bold sm:text-3xl">{tenant.name}</h1>

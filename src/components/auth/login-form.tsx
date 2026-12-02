@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { login, type FormState } from "@/app/auth/actions";
 import { AuthCard, Field, FormAlert, SubmitButton } from "./form-ui";
+import { ResendConfirmation } from "./resend-confirmation";
 
 const LINK_ERROR: FormState = {
   error: "Link tidak valid atau sudah kedaluwarsa. Masuk atau minta link baru.",
@@ -53,6 +54,12 @@ export function LoginForm() {
         </div>
         <SubmitButton pending={pending}>Masuk</SubmitButton>
       </form>
+      {/* outside the login form: its own action and fields */}
+      {state.unconfirmed && (
+        <div className="mt-4 border-t border-line pt-4">
+          <ResendConfirmation {...state.unconfirmed} />
+        </div>
+      )}
     </AuthCard>
   );
 }

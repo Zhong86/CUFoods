@@ -6,6 +6,7 @@ import clsx from "clsx";
 import { GraduationCap, Store } from "lucide-react";
 import { signup } from "@/app/auth/actions";
 import { AuthCard, Field, FormAlert, SubmitButton } from "./form-ui";
+import { ResendConfirmation } from "./resend-confirmation";
 
 const ROLES = [
   { value: "student", label: "Mahasiswa", hint: "Pesan makanan", Icon: GraduationCap },
@@ -20,6 +21,11 @@ export function SignupForm() {
     return (
       <AuthCard title="Cek emailmu">
         <FormAlert state={state} />
+        {state.unconfirmed && (
+          <div className="mt-4">
+            <ResendConfirmation {...state.unconfirmed} />
+          </div>
+        )}
         <p className="mt-4 text-center text-sm">
           <Link href="/login" className="text-brand-600 hover:underline">
             Kembali ke halaman masuk

@@ -173,8 +173,18 @@ create temp table qris_order as
     null, null, 'qris') as id;
 select pg_temp.check('QRIS order placed, not yet paid',
   (select payment_method = 'qris' and paid_at is null from public.orders where id = (select id from qris_order)));
+select pg_temp.fails_with('no paying while the order is still pending',
+  format($$select public.mark_order_paid(%L)$$, (select id from qris_order)), 'can''t be marked as paid');
+reset role;
+grant select on qris_order to authenticated;
+select pg_temp.act_as('bistro@cufoods.test');
+set role authenticated;
+select count(*) from (select public.set_order_status(id, 'confirmed') from qris_order) x \g /dev/null
+reset role;
+select pg_temp.act_as('andi@cufoods.test');
+set role authenticated;
 select count(*) from (select public.mark_order_paid(id) from qris_order) x \g /dev/null
-select pg_temp.check('student marks their QRIS order as paid',
+select pg_temp.check('student marks their QRIS order as paid once accepted',
   (select paid_at is not null from public.orders where id = (select id from qris_order)));
 select pg_temp.fails_with('a cash order can''t be marked paid',
   format($$select public.mark_order_paid(%L)$$,
@@ -182,7 +192,6 @@ select pg_temp.fails_with('a cash order can''t be marked paid',
   'can''t be marked as paid');
 reset role;
 
-grant select on qris_order to authenticated;
 select pg_temp.act_as('sari@cufoods.test');
 set role authenticated;
 select pg_temp.fails_with('nobody can mark someone else''s order paid',
@@ -376,6 +385,22 @@ select pg_temp.fails_with('at most 10 orders per 10 minutes',
     (select slot from empty_slot),
     jsonb_build_array(jsonb_build_object('menu_item_id', (select id from public.menu_items where name = 'Iced Lemon Tea'), 'quantity', 1))),
   'Too many orders');
+reset role;
+
+\echo '-- carts'
+select pg_temp.act_as('andi@cufoods.test');
+set role authenticated;
+insert into public.carts (user_id, tenant_id, lines)
+values (auth.uid(), 'd0000000-0000-4000-8000-000000000001',
+  jsonb_build_array(jsonb_build_object('menu_item_id', (select id from public.menu_items where name = 'Iced Lemon Tea'), 'quantity', 2)));
+select pg_temp.check('a student sees their own cart', (select count(*) from public.carts) = 1);
+select pg_temp.fails_with('no cart for someone else',
+  $$insert into public.carts (user_id, tenant_id) values ((select id from public.profiles where id <> auth.uid() limit 1), 'd0000000-0000-4000-8000-000000000001')$$,
+  'row-level security');
+reset role;
+select pg_temp.act_as('sari@cufoods.test');
+set role authenticated;
+select pg_temp.check('another account does not see that cart', (select count(*) from public.carts) = 0);
 reset role;
 
 \echo 'all checks passed'

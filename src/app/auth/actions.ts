@@ -14,6 +14,8 @@ export interface FormState {
   message?: string;
   // echoed back so inputs keep their values after an error
   values?: Record<string, string>;
+  /** an account still waiting for its confirmation link: offer to send it again */
+  unconfirmed?: { email: string; next: string };
 }
 
 const NOT_CONFIGURED: FormState = {
@@ -52,15 +54,14 @@ export async function login(_prev: FormState, formData: FormData): Promise<FormS
 
   const supabase = await createClient();
   const { error } = await supabase.auth.signInWithPassword({ email, password });
-  if (error) {
+  if (error?.code === "email_not_confirmed") {
     return {
       values,
-      error:
-        error.code === "email_not_confirmed"
-          ? "Konfirmasi emailmu dulu. Cek kotak masuk untuk link-nya."
-          : "Email atau kata sandi salah.",
+      error: "Konfirmasi emailmu dulu. Cek kotak masuk (dan folder spam) untuk link-nya.",
+      unconfirmed: { email, next: safeNext(field(formData, "next")) },
     };
   }
+  if (error) return { values, error: "Email atau kata sandi salah." };
 
   revalidatePath("/", "layout");
   redirect(safeNext(field(formData, "next")));
@@ -102,7 +103,38 @@ export async function signup(_prev: FormState, formData: FormData): Promise<Form
 
   return {
     message: `Kami mengirim link konfirmasi ke ${email}. Buka link itu untuk mengaktifkan akunmu.`,
+    unconfirmed: { email, next },
   };
+}
+
+/** Send the sign-up confirmation link again (lost, expired, or in spam). */
+export async function resendConfirmation(_prev: FormState, formData: FormData): Promise<FormState> {
+  if (!isSupabaseConfigured) return NOT_CONFIGURED;
+  const email = field(formData, "email");
+  const next = safeNext(field(formData, "next"));
+  if (!email) return { error: "Email tidak ditemukan. Daftar lagi." };
+
+  const wait = hitAll([
+    { key: `resend:${email.toLowerCase()}`, limit: 3, windowSeconds: 60 * 60 },
+    { key: `resend-ip:${await clientIp()}`, limit: 10, windowSeconds: 60 * 60 },
+  ]);
+  if (wait) return { error: tooManyMessage(wait) };
+
+  const supabase = await createClient();
+  const { error } = await supabase.auth.resend({
+    type: "signup",
+    email,
+    options: { emailRedirectTo: `${await siteUrl()}/auth/confirm?next=${encodeURIComponent(next)}` },
+  });
+  if (error) {
+    return {
+      error:
+        error.code === "over_email_send_rate_limit"
+          ? "Tunggu sebentar sebelum meminta link lagi."
+          : "Gagal mengirim ulang. Coba lagi nanti.",
+    };
+  }
+  return { message: `Link baru dikirim ke ${email}.` };
 }
 
 export async function logout() {

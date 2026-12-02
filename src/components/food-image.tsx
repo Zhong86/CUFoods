@@ -1,51 +1,27 @@
 import clsx from "clsx";
 
-const EMOJI: [RegExp, string][] = [
-  [/burger/i, "🍔"],
-  [/sushi|salmon/i, "🍣"],
-  [/ramen|mie|noodle/i, "🍜"],
-  [/taco|burrito|nacho|taqueria/i, "🌮"],
-  [/pasta|spaghetti|penne|lasagna/i, "🍝"],
-  [/steak/i, "🥩"],
-  [/bread|croissant|naan/i, "🥐"],
-  [/muffin|cake|tiramisu|bake/i, "🧁"],
-  [/coffee|latte/i, "☕"],
-  [/tea|teh/i, "🧋"],
-  [/curry|biryani|butter chicken/i, "🍛"],
-  [/paella|seafood/i, "🥘"],
-  [/soto|soup/i, "🍲"],
-  [/potato/i, "🥔"],
-  [/ayam|chicken/i, "🍗"],
-  [/nasi|rice/i, "🍚"],
-];
+// soft, flat colors for items without a photo; the same name always gets the same one
+const COLORS = ["bg-orange-100", "bg-amber-100", "bg-rose-100", "bg-lime-100", "bg-sky-100", "bg-violet-100"];
 
-const GRADIENTS = [
-  "from-orange-200 to-amber-400",
-  "from-rose-200 to-orange-300",
-  "from-amber-100 to-yellow-300",
-  "from-lime-100 to-emerald-300",
-  "from-sky-100 to-indigo-200",
-  "from-red-200 to-rose-400",
-];
-
+// FNV-1a: spreads similar names over the colors evenly
 function hash(s: string) {
-  let h = 0;
-  for (const c of s) h = (h * 31 + c.charCodeAt(0)) | 0;
-  return Math.abs(h);
+  let h = 2166136261;
+  for (const c of s) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+  // mix the high bits into the low ones, which pick the color
+  h = Math.imul(h ^ (h >>> 16), 0x45d9f3b);
+  return (h ^ (h >>> 16)) >>> 0;
 }
 
-/** Shows the uploaded photo, or a themed placeholder until tenants upload one. */
+/** Shows the uploaded photo, or a plain color block until tenants upload one. */
 export function FoodImage({
   src,
   name,
   className,
-  emojiClassName = "text-5xl",
   fit = "cover",
 }: {
   src: string | null;
   name: string;
   className?: string;
-  emojiClassName?: string;
   /** "contain" shows the whole image (e.g. a QR code that must not be cropped) */
   fit?: "cover" | "contain";
 }) {
@@ -59,18 +35,11 @@ export function FoodImage({
       />
     );
   }
-  const emoji = EMOJI.find(([re]) => re.test(name))?.[1] ?? "🍽️";
   return (
     <div
       role="img"
       aria-label={name}
-      className={clsx(
-        "flex items-center justify-center bg-gradient-to-br",
-        GRADIENTS[hash(name) % GRADIENTS.length],
-        className,
-      )}
-    >
-      <span className={clsx("drop-shadow-sm", emojiClassName)}>{emoji}</span>
-    </div>
+      className={clsx(COLORS[hash(name) % COLORS.length], className)}
+    />
   );
 }

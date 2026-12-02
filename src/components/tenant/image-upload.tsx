@@ -1,7 +1,8 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { ImagePlus, Loader2, X } from "lucide-react";
+import clsx from "clsx";
+import { ImagePlus, Loader2, Upload, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { resizeImage } from "@/lib/resize-image";
 import { MENU_BUCKET } from "@/lib/storage";
@@ -62,13 +63,30 @@ export function ImageUpload({
           type="button"
           onClick={() => input.current?.click()}
           disabled={busy}
-          className={`group relative block w-full overflow-hidden rounded-xl border border-dashed border-brand-300 ${qr ? "aspect-square" : "aspect-[4/3]"}`}
+          className={clsx(
+            "group relative block w-full overflow-hidden rounded-xl border border-dashed",
+            qr ? "aspect-square" : "aspect-[4/3]",
+            url ? "border-line" : "border-zinc-300 bg-zinc-100 hover:border-brand-500 hover:bg-zinc-50",
+          )}
         >
-          <FoodImage src={url} name={name || "photo"} className="size-full" fit={qr ? "contain" : "cover"} />
-          <span className="absolute inset-0 flex flex-col items-center justify-center gap-1 bg-black/0 text-sm font-medium text-white opacity-0 transition group-hover:bg-black/40 group-hover:opacity-100">
-            <ImagePlus className="size-6" />
-            {url ? "Ganti foto" : "Tambah foto"}
-          </span>
+          {url ? (
+            <>
+              <FoodImage src={url} name={name || "photo"} className="size-full" fit={qr ? "contain" : "cover"} />
+              <span className="absolute inset-0 flex flex-col items-center justify-center gap-1 bg-black/0 text-sm font-medium text-white opacity-0 transition group-hover:bg-black/40 group-hover:opacity-100">
+                <ImagePlus className="size-6" />
+                Ganti foto
+              </span>
+            </>
+          ) : (
+            // empty: a plain gray box that says what to do, so it reads as an upload spot
+            <span className="flex size-full flex-col items-center justify-center gap-2 text-zinc-500 group-hover:text-brand-600">
+              <span className="grid size-11 place-items-center rounded-full bg-white shadow-sm">
+                <Upload className="size-5" />
+              </span>
+              <span className="text-sm font-semibold">{qr ? "Upload gambar QRIS" : "Upload foto"}</span>
+              <span className="text-xs text-zinc-400">JPG, PNG atau WebP</span>
+            </span>
+          )}
           {busy && (
             <span className="absolute inset-0 grid place-items-center bg-white/70">
               <Loader2 className="size-6 animate-spin text-brand-600" />
@@ -93,11 +111,7 @@ export function ImageUpload({
         className="sr-only"
         onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])}
       />
-      {error ? (
-        <p className="mt-1 text-xs text-red-600">{error}</p>
-      ) : (
-        <p className="mt-1 text-xs text-muted text-center">Klik untuk upload</p>
-      )}
+      {error && <p className="mt-1 text-xs text-red-600">{error}</p>}
     </div>
   );
 }

@@ -13,6 +13,8 @@ interface OrderEvent {
   order_no?: number | null;
   fulfillment?: string;
   cancel_reason?: string | null;
+  payment_method?: string;
+  paid_at?: string | null;
 }
 
 interface Toast {
@@ -27,7 +29,14 @@ function describe(e: OrderEvent, shop: string, where: string): Omit<Toast, "key"
   const no = e.order_no ? ` #${e.order_no}` : "";
   switch (e.status) {
     case "confirmed":
-      return { tone: "info", title: `Pesanan${no} diterima`, body: `${shop} sudah menerima pesananmu.` };
+      return {
+        tone: "info",
+        title: `Pesanan${no} diterima`,
+        body:
+          e.payment_method === "qris" && !e.paid_at
+            ? `${shop} sudah menerima pesananmu. Sekarang kamu bisa bayar QRIS.`
+            : `${shop} sudah menerima pesananmu.`,
+      };
     case "preparing":
       return { tone: "info", title: `Pesanan${no} sedang disiapkan`, body: `${shop} mulai memasak.` };
     case "ready":

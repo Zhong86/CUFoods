@@ -22,7 +22,6 @@ export default async function HomePage() {
             src={featured.tenant.image_url}
             name={featured.tenant.name}
             className="h-40 w-full sm:h-56"
-            emojiClassName="text-7xl"
           />
           <div className="flex flex-col justify-center gap-1 p-5">
             <span className="text-xs font-semibold tracking-wide text-brand-600 uppercase">
@@ -49,7 +48,7 @@ export default async function HomePage() {
         </div>
       )}
 
-      <div className="flex items-center gap-3 rounded-2xl bg-ink px-4 py-3 text-sm text-white">
+      <div data-tour="slots" className="flex items-center gap-3 rounded-2xl bg-ink px-4 py-3 text-sm text-white">
         <Clock className="size-5 shrink-0 text-brand-300" />
         <p>
           Pesan untuk jam berapa pun hari ini. Makananmu siap <b>tepat</b> di jam yang kamu
@@ -57,7 +56,13 @@ export default async function HomePage() {
         </p>
       </div>
 
-      {shops.length > 0 && <TenantBrowser tenants={shops} featuredId={featured?.tenant.id} />}
+      {/* the banner's tenant is left out of the list, unless it would leave the list empty */}
+      {shops.length > 0 && (
+        <TenantBrowser
+          tenants={shops}
+          featuredId={shops.length > 1 ? featured?.tenant.id : undefined}
+        />
+      )}
     </div>
   );
 }

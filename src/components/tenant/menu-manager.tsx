@@ -93,7 +93,6 @@ function MenuRow({
         src={item.image_url}
         name={item.name}
         className={clsx("size-16 shrink-0 rounded-lg", !item.is_available && "grayscale")}
-        emojiClassName="text-3xl"
       />
       <div className="min-w-0 flex-1">
         <p className="truncate font-medium">

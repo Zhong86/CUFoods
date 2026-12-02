@@ -5,8 +5,6 @@ import Link from "next/link";
 import {
   ChevronDown,
   Compass,
-  History,
-  Info,
   LayoutDashboard,
   LogOut,
   Receipt,
@@ -15,7 +13,7 @@ import {
 } from "lucide-react";
 import { logout } from "@/app/auth/actions";
 import type { Role } from "@/lib/types";
-import { InfoDialog } from "../info-dialog";
+import { startBuyerTour } from "../buyer-tour";
 
 const ROLE_LABEL: Record<Role, string> = { student: "Mahasiswa", tenant: "Tenant", admin: "Admin" };
 
@@ -30,7 +28,6 @@ function initials(name: string) {
 
 export function UserMenu({ name, email, role }: { name: string; email: string; role: Role }) {
   const [open, setOpen] = useState(false);
-  const [infoOpen, setInfoOpen] = useState(false);
   const [loggingOut, startLogout] = useTransition();
   const ref = useRef<HTMLDivElement>(null);
 
@@ -84,36 +81,32 @@ export function UserMenu({ name, email, role }: { name: string; email: string; r
               <LayoutDashboard className="size-4" /> Dasbor tenant
             </Link>
           ) : (
-            <>
-              <Link href="/orders" role="menuitem" onClick={close} className={item}>
-                <Receipt className="size-4" /> Pesanan saya
-              </Link>
-              <Link href="/orders/history" role="menuitem" onClick={close} className={item}>
-                <History className="size-4" /> Riwayat pesanan
-              </Link>
-            </>
+            <Link href="/orders" role="menuitem" onClick={close} className={item}>
+              <Receipt className="size-4" /> Pesanan saya
+            </Link>
           )}
-          {role === "tenant" && (
+          {role === "tenant" ? (
             <Link href="/dashboard?tour=1" role="menuitem" onClick={close} className={item}>
               <Compass className="size-4" /> Panduan dasbor
             </Link>
+          ) : (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                close();
+                startBuyerTour();
+              }}
+              className={item}
+            >
+              <Compass className="size-4" /> Panduan CU Foods
+            </button>
           )}
           {role === "admin" && (
             <Link href="/admin" role="menuitem" onClick={close} className={item}>
               <ShieldCheck className="size-4" /> Persetujuan tenant
             </Link>
           )}
-          <button
-            type="button"
-            role="menuitem"
-            onClick={() => {
-              close();
-              setInfoOpen(true);
-            }}
-            className={item}
-          >
-            <Info className="size-4" /> Info
-          </button>
           {/* Called directly: a <form> inside the menu would unmount before it submits. */}
           <button
             type="button"
@@ -126,8 +119,6 @@ export function UserMenu({ name, email, role }: { name: string; email: string; r
           </button>
         </div>
       )}
-
-      <InfoDialog open={infoOpen} onClose={() => setInfoOpen(false)} />
     </div>
   );
 }

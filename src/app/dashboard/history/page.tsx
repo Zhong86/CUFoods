@@ -27,6 +27,12 @@ function daysBefore(date: string, days: number) {
   return todayInJakarta(d);
 }
 
+const timeFormat = new Intl.DateTimeFormat("id-ID", {
+  timeZone: TIME_ZONE,
+  hour: "2-digit",
+  minute: "2-digit",
+});
+
 const dayLabel = new Intl.DateTimeFormat("id-ID", {
   timeZone: TIME_ZONE,
   weekday: "short",
@@ -90,6 +96,17 @@ async function History({ searchParams }: Pick<PageProps<"/dashboard/history">, "
     }
   }
   const topItems = [...items.values()].sort((a, b) => b.qty - a.qty).slice(0, 5);
+
+  // how sales were paid; QRIS "paid" is the student's own claim, checked at handover
+  const sum = (list: ShopOrder[]) => list.reduce((n, o) => n + o.total, 0);
+  const cash = counted.filter((o) => o.payment_method === "cash");
+  const qrisPaid = counted.filter((o) => o.payment_method === "qris" && o.paid_at);
+  const qrisUnpaid = counted.filter((o) => o.payment_method === "qris" && !o.paid_at);
+  const payments = [
+    { label: "Tunai", orders: cash, tone: "" },
+    { label: "QRIS · ditandai sudah bayar", orders: qrisPaid, tone: "text-green-700" },
+    { label: "QRIS · belum ditandai bayar", orders: qrisUnpaid, tone: "text-amber-700" },
+  ];
 
   return (
     <div className="space-y-6">
@@ -178,23 +195,41 @@ async function History({ searchParams }: Pick<PageProps<"/dashboard/history">, "
           </table>
         </section>
 
-        <section className="card p-4">
-          <h2 className="font-semibold">Menu terlaris</h2>
-          {topItems.length === 0 ? (
-            <p className="mt-2 text-sm text-muted">Belum ada penjualan di periode ini.</p>
-          ) : (
-            <ol className="mt-3 space-y-2 text-sm">
-              {topItems.map((item, i) => (
-                <li key={item.name} className="flex items-baseline gap-2">
-                  <span className="w-4 text-muted tabular-nums">{i + 1}.</span>
-                  <span className="min-w-0 flex-1 truncate">{item.name}</span>
-                  <span className="text-xs text-muted tabular-nums">{item.qty}×</span>
-                  <span className="w-24 text-right tabular-nums">{formatPrice(item.revenue)}</span>
-                </li>
+        <div className="space-y-6">
+          <section className="card p-4">
+            <h2 className="font-semibold">Pembayaran</h2>
+            <dl className="mt-3 space-y-2 text-sm">
+              {payments.map((p) => (
+                <div key={p.label} className="flex items-baseline gap-2">
+                  <dt className={clsx("min-w-0 flex-1", p.tone)}>{p.label}</dt>
+                  <span className="text-xs text-muted tabular-nums">{p.orders.length}×</span>
+                  <dd className="w-24 text-right tabular-nums">{formatPrice(sum(p.orders))}</dd>
+                </div>
               ))}
-            </ol>
-          )}
-        </section>
+            </dl>
+            <p className="mt-3 text-xs text-muted">
+              QRIS tidak dicek otomatis. Cocokkan dengan mutasi di aplikasi bank/e-wallet-mu.
+            </p>
+          </section>
+
+          <section className="card p-4">
+            <h2 className="font-semibold">Menu terlaris</h2>
+            {topItems.length === 0 ? (
+              <p className="mt-2 text-sm text-muted">Belum ada penjualan di periode ini.</p>
+            ) : (
+              <ol className="mt-3 space-y-2 text-sm">
+                {topItems.map((item, i) => (
+                  <li key={item.name} className="flex items-baseline gap-2">
+                    <span className="w-4 text-muted tabular-nums">{i + 1}.</span>
+                    <span className="min-w-0 flex-1 truncate">{item.name}</span>
+                    <span className="text-xs text-muted tabular-nums">{item.qty}×</span>
+                    <span className="w-24 text-right tabular-nums">{formatPrice(item.revenue)}</span>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </section>
+        </div>
       </div>
 
       {selected && <DayOrders day={selected} today={today} />}
@@ -221,7 +256,7 @@ function DayOrders({ day, today }: { day: DaySummary; today: string }) {
               <th className="p-2 font-medium">Mahasiswa</th>
               <th className="hidden p-2 font-medium md:table-cell">Menu</th>
               <th className="p-2 text-right font-medium">Total</th>
-              <th className="hidden p-2 font-medium sm:table-cell">Bayar</th>
+              <th className="p-2 font-medium">Bayar</th>
               <th className="p-2 font-medium">Status</th>
             </tr>
           </thead>
@@ -240,8 +275,16 @@ function DayOrders({ day, today }: { day: DaySummary; today: string }) {
                   {o.order_items.map((i) => `${i.quantity}× ${i.name}`).join(", ")}
                 </td>
                 <td className="p-2 text-right tabular-nums">{formatPrice(o.total)}</td>
-                <td className="hidden p-2 text-xs sm:table-cell">
-                  {o.payment_method === "cash" ? "Tunai" : o.paid_at ? "QRIS ✓" : "QRIS"}
+                <td className="p-2 text-xs">
+                  {o.payment_method === "cash" ? (
+                    "Tunai"
+                  ) : o.paid_at ? (
+                    <span className="text-green-700">
+                      QRIS ✓<span className="block text-muted">{timeFormat.format(new Date(o.paid_at))}</span>
+                    </span>
+                  ) : (
+                    <span className="text-amber-700">QRIS · belum</span>
+                  )}
                 </td>
                 <td className="p-2">
                   <OrderStatusBadge status={o.status} />

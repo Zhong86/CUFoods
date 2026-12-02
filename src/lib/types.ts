@@ -69,7 +69,8 @@ export interface MenuItem {
 
 export interface Order {
   id: string;
-  student_id: string;
+  /** null once the student deleted their account */
+  student_id: string | null;
   tenant_id: string;
   fulfillment: Fulfillment;
   slot_at: string;
@@ -100,8 +101,10 @@ export interface Order {
 }
 
 export interface OrderItem {
+  id: string;
   order_id: string;
-  menu_item_id: string;
+  /** null once the tenant deleted that menu item; name and price are kept */
+  menu_item_id: string | null;
   name: string;
   unit_price: number;
   quantity: number;

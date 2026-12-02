@@ -6,14 +6,14 @@ import { ShoppingBag } from "lucide-react";
 import { formatPrice } from "@/lib/format";
 import { useCart } from "./cart-provider";
 
-// Only where students browse food; checkout and order pages have their own actions.
-const SHOWN_ON = /^\/($|tenants\/)/;
+// Everywhere a student moves around, except checkout itself and the account/auth pages.
+const HIDDEN_ON = /^\/(checkout|login|signup|forgot-password|account|auth|dashboard|admin)(\/|$)/;
 
 /** Sticky "N item · Rp X · Lihat keranjang" bar, like food apps show while you browse. */
 export function CartBar() {
   const pathname = usePathname();
   const cart = useCart();
-  if (!cart.ready || cart.itemCount === 0 || !cart.tenant || !SHOWN_ON.test(pathname)) return null;
+  if (!cart.ready || cart.itemCount === 0 || !cart.tenant || HIDDEN_ON.test(pathname)) return null;
 
   return (
     <>
@@ -26,7 +26,10 @@ export function CartBar() {
         >
           <span className="relative grid size-9 shrink-0 place-items-center rounded-full bg-white/20">
             <ShoppingBag className="size-5" />
-            <span className="absolute -top-1 -right-1 grid size-5 place-items-center rounded-full bg-white text-[11px] font-bold text-brand-700">
+            <span
+              key={cart.itemCount}
+              className="absolute -top-1 -right-1 grid size-5 animate-cart-bump place-items-center rounded-full bg-white text-[11px] font-bold text-brand-700"
+            >
               {cart.itemCount}
             </span>
           </span>

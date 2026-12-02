@@ -75,7 +75,7 @@ export function CheckoutForm({ loggedIn, hasPhone }: { loggedIn: boolean; hasPho
         return;
       }
       cart.clear();
-      // QRIS orders open the payment popup straight away
+      // QRIS is paid after the tenant accepts; `pay` only changes the confirmation text
       router.push(`/orders?placed=${result.orderId}${payment === "qris" ? "&pay=1" : ""}`);
     });
   }
@@ -147,7 +147,7 @@ export function CheckoutForm({ loggedIn, hasPhone }: { loggedIn: boolean; hasPho
             onSelect={() => setPayment("qris")}
             Icon={QrCode}
             title="QRIS"
-            body="Scan QR toko setelah memesan, lalu simpan bukti bayarmu."
+            body="Bayar lewat QR toko setelah tenant menerima pesananmu, atau saat makanan diterima."
           />
         )}
         <PaymentOption

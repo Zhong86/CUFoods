@@ -12,6 +12,14 @@
   --color-muted: #6b7280;
   --color-line: #ececec;
   --color-surface: #f6f7f9;
+
+  /* a quick pop when something is added to the cart */
+  --animate-cart-bump: cart-bump 400ms ease-out;
+  @keyframes cart-bump {
+    0% { transform: scale(1); }
+    35% { transform: scale(1.25); }
+    100% { transform: scale(1); }
+  }
 }
 
 @theme inline {

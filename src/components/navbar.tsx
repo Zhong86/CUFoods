@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { getCurrentUser } from "@/lib/auth";
+import { CartOwner } from "./cart-provider";
 import { Logo } from "./logo";
 import { NavContent } from "./nav-content";
 import { OrderNotifier } from "./order-notifier";
@@ -22,6 +23,7 @@ async function RoleNav() {
   const user = await getCurrentUser();
   return (
     <>
+      <CartOwner userId={user?.id ?? null} />
       <NavContent
         user={user && { name: user.fullName ?? "", email: user.email, role: user.role }}
       />
