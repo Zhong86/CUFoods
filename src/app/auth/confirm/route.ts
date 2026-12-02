@@ -20,5 +20,7 @@ export async function GET(request: NextRequest) {
     ok = !(await supabase.auth.verifyOtp({ type, token_hash: tokenHash })).error;
   }
 
-  return NextResponse.redirect(new URL(ok ? next : "/login?error=link", request.url));
+  // a dead password-reset link goes back to asking for a new one
+  const failed = next.startsWith("/account/reset-password") ? "/forgot-password?error=link" : "/login?error=link";
+  return NextResponse.redirect(new URL(ok ? next : failed, request.url));
 }

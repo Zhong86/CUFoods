@@ -181,7 +181,16 @@ export async function updatePassword(_prev: FormState, formData: FormData): Prom
 
   const supabase = await createClient();
   const { error } = await supabase.auth.updateUser({ password });
-  if (error) return { error: error.message };
+  if (error) {
+    return {
+      error:
+        error.code === "same_password"
+          ? "Kata sandi baru harus berbeda dari yang lama."
+          : error.code === "weak_password"
+            ? "Kata sandi terlalu lemah. Pakai campuran huruf dan angka."
+            : "Gagal menyimpan kata sandi. Coba lagi.",
+    };
+  }
   redirect("/account?password=updated");
 }
 

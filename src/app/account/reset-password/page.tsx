@@ -1,6 +1,6 @@
 import { Suspense } from "react";
-import { ResetPasswordForm } from "@/components/auth/password-forms";
-import { requireUser } from "@/lib/auth";
+import { ExpiredResetLink, ResetPasswordForm } from "@/components/auth/password-forms";
+import { getCurrentUser } from "@/lib/auth";
 
 export default function ResetPasswordPage() {
   return (
@@ -10,8 +10,8 @@ export default function ResetPasswordPage() {
   );
 }
 
-// The reset email link signs the user in, so this page needs a session.
+// The reset email link signs the user in (so does being signed in already, from Akun).
+// Without a session the link was opened too late or in another browser.
 async function Gate() {
-  await requireUser("/account/reset-password");
-  return <ResetPasswordForm />;
+  return (await getCurrentUser()) ? <ResetPasswordForm /> : <ExpiredResetLink />;
 }
