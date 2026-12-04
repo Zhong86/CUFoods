@@ -2,11 +2,12 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import clsx from "clsx";
+import { LiveOrders } from "@/components/live-orders";
 import { OrderStatusBadge } from "@/components/order-status-badge";
 import { requireRole } from "@/lib/auth";
 import { formatPrice } from "@/lib/format";
-import { countsAsIncome } from "@/lib/order-status";
-import { getShopOrdersBetween, type ShopOrder } from "@/lib/orders";
+import { PAYMENT_LABEL, countsAsIncome } from "@/lib/order-status";
+import { getShopOrdersBetween, reportDate, type ShopOrder } from "@/lib/orders";
 import { FULFILLMENT_OPTIONS, TIME_ZONE, formatSlot, minutesInJakarta, todayInJakarta } from "@/lib/scheduling";
 import { getOwnedTenant } from "@/lib/tenants";
 
@@ -66,7 +67,7 @@ async function History({ searchParams }: Pick<PageProps<"/dashboard/history">, "
   // one row per day in the range, newest first, including days without orders
   const days: DaySummary[] = Array.from({ length: range }, (_, i) => daysBefore(today, i)).map(
     (date) => {
-      const list = orders.filter((o) => todayInJakarta(new Date(o.slot_at)) === date);
+      const list = orders.filter((o) => reportDate(o) === date);
       return {
         date,
         orders: list,
@@ -97,19 +98,21 @@ async function History({ searchParams }: Pick<PageProps<"/dashboard/history">, "
   }
   const topItems = [...items.values()].sort((a, b) => b.qty - a.qty).slice(0, 5);
 
-  // how sales were paid; QRIS "paid" is the student's own claim, checked at handover
+  // how sales were paid; online "paid" means the student uploaded a proof
   const sum = (list: ShopOrder[]) => list.reduce((n, o) => n + o.total, 0);
   const cash = counted.filter((o) => o.payment_method === "cash");
-  const qrisPaid = counted.filter((o) => o.payment_method === "qris" && o.paid_at);
-  const qrisUnpaid = counted.filter((o) => o.payment_method === "qris" && !o.paid_at);
+  const onlinePaid = counted.filter((o) => o.payment_method !== "cash" && o.paid_at);
+  const onlineUnpaid = counted.filter((o) => o.payment_method !== "cash" && !o.paid_at);
   const payments = [
     { label: "Tunai", orders: cash, tone: "" },
-    { label: "QRIS · ditandai sudah bayar", orders: qrisPaid, tone: "text-green-700" },
-    { label: "QRIS · belum ditandai bayar", orders: qrisUnpaid, tone: "text-amber-700" },
+    { label: "QRIS / transfer · ada bukti", orders: onlinePaid, tone: "text-green-700" },
+    { label: "QRIS / transfer · belum ada bukti", orders: onlineUnpaid, tone: "text-amber-700" },
   ];
 
   return (
     <div className="space-y-6">
+      {/* new orders, payments and status changes show up without reloading */}
+      <LiveOrders filter={`tenant_id=eq.${tenant.id}`} />
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <p className="text-sm text-muted">{tenant.name}</p>
@@ -208,7 +211,7 @@ async function History({ searchParams }: Pick<PageProps<"/dashboard/history">, "
               ))}
             </dl>
             <p className="mt-3 text-xs text-muted">
-              QRIS tidak dicek otomatis. Cocokkan dengan mutasi di aplikasi bank/e-wallet-mu.
+              Bukti bayar QRIS/transfer tidak dicek otomatis. Cocokkan dengan mutasi di aplikasi bank/e-wallet-mu.
             </p>
           </section>
 
@@ -264,7 +267,15 @@ function DayOrders({ day, today }: { day: DaySummary; today: string }) {
             {day.orders.map((o) => (
               <tr key={o.id} className="border-t border-line align-top">
                 <td className="p-2 font-semibold tabular-nums">#{o.order_no}</td>
-                <td className="p-2 tabular-nums">{formatSlot(minutesInJakarta(new Date(o.slot_at)))}</td>
+                <td className="p-2 tabular-nums">
+                  {formatSlot(minutesInJakarta(new Date(o.slot_at)))}
+                  {/* a pre-order finished before its pickup day */}
+                  {todayInJakarta(new Date(o.slot_at)) !== day.date && (
+                    <span className="block text-xs text-muted">
+                      PO {dayLabel.format(new Date(o.slot_at))}
+                    </span>
+                  )}
+                </td>
                 <td className="p-2">
                   {o.student?.full_name ?? "Mahasiswa"}
                   <span className="block text-xs text-muted">
@@ -280,10 +291,17 @@ function DayOrders({ day, today }: { day: DaySummary; today: string }) {
                     "Tunai"
                   ) : o.paid_at ? (
                     <span className="text-green-700">
-                      QRIS ✓<span className="block text-muted">{timeFormat.format(new Date(o.paid_at))}</span>
+                      {PAYMENT_LABEL[o.payment_method]} ✓
+                      {o.proof_url ? (
+                        <a href={o.proof_url} target="_blank" rel="noreferrer" className="block underline">
+                          bukti {timeFormat.format(new Date(o.paid_at))}
+                        </a>
+                      ) : (
+                        <span className="block text-muted">{timeFormat.format(new Date(o.paid_at))}</span>
+                      )}
                     </span>
                   ) : (
-                    <span className="text-amber-700">QRIS · belum</span>
+                    <span className="text-amber-700">{PAYMENT_LABEL[o.payment_method]} · belum</span>
                   )}
                 </td>
                 <td className="p-2">

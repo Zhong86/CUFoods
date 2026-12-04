@@ -1,4 +1,6 @@
 export const MENU_BUCKET = "menu-images";
+/** private: a student's payment proofs under "<order id>/", readable by them and the shop */
+export const PROOF_BUCKET = "payment-proofs";
 
 /** Public URL prefix of a tenant's folder; item photos must live under it. */
 export function tenantImagePrefix(tenantId: string): string {

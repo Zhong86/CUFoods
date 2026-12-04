@@ -4,11 +4,15 @@ export type Role = "student" | "tenant" | "admin";
 
 export type Fulfillment = "dine_in" | "pickup" | "delivery";
 
-export type PaymentMethod = "cash" | "qris";
+export type PaymentMethod = "cash" | "qris" | "transfer";
+
+/** cycle: same-day slots every few minutes; po: limited stock collected on one date */
+export type OrderMode = "cycle" | "po";
 
 export type OrderStatus =
   | "pending"
   | "confirmed"
+  /** no longer used (orders go confirmed -> ready); kept for old rows */
   | "preparing"
   | "ready"
   | "completed"
@@ -51,10 +55,19 @@ export interface Tenant {
   is_approved: boolean;
   /** static QRIS image the shop accepts payment with, if any */
   qris_image_url: string | null;
+  /** bank account for transfers; all three set or all null */
+  bank_name: string | null;
+  bank_account_number: string | null;
+  bank_account_holder: string | null;
   /** WhatsApp number students can reach the shop on */
   contact_phone: string | null;
   /** weekly closing days, 0 = Sunday … 6 = Saturday */
   closed_weekdays: number[];
+  order_mode: OrderMode;
+  /** PO only: portions on sale, all menu items together */
+  po_stock: number | null;
+  /** PO only: "YYYY-MM-DD" (WIB) students collect, during open_time–close_time */
+  po_date: string | null;
 }
 
 export interface MenuItem {
@@ -81,8 +94,10 @@ export interface Order {
   delivery_address: string | null;
   notes: string | null;
   payment_method: PaymentMethod;
-  /** when the student said they paid by QRIS (not verified) */
+  /** when the student uploaded their payment proof (QRIS / transfer; checked by the shop) */
   paid_at: string | null;
+  /** "<order id>/<file>" in the private payment-proofs bucket */
+  payment_proof_path: string | null;
   /** number shown at the counter; restarts at 1 every day per shop */
   order_no: number;
   order_date: string;

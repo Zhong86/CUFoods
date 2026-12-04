@@ -2,9 +2,21 @@
 
 import { useState } from "react";
 import clsx from "clsx";
-import type { Fulfillment } from "@/lib/types";
-import { FULFILLMENT_OPTIONS, WEEKDAYS, offeredFulfillments } from "@/lib/scheduling";
-import { SLOT_INTERVALS, slugify, type ShopProfile, type ShopSettings } from "@/lib/tenant-form";
+import { CalendarClock, Repeat } from "lucide-react";
+import type { Fulfillment, OrderMode } from "@/lib/types";
+import {
+  FULFILLMENT_OPTIONS,
+  WEEKDAYS,
+  offeredFulfillments,
+  todayInJakarta,
+} from "@/lib/scheduling";
+import {
+  MAX_PO_STOCK,
+  SLOT_INTERVALS,
+  slugify,
+  type ShopProfile,
+  type ShopSettings,
+} from "@/lib/tenant-form";
 import { LocationPicker } from "../map";
 
 const OFFER_KEY: Record<Fulfillment, "offers_dine_in" | "offers_pickup" | "offers_delivery"> = {
@@ -24,7 +36,25 @@ export const DEFAULT_SETTINGS: ShopSettings = {
   offers_delivery: false,
   delivery_fee: 5000,
   closed_weekdays: [0],
+  order_mode: "cycle",
+  po_stock: null,
+  po_date: null,
 };
+
+const MODES: { value: OrderMode; label: string; body: string; Icon: typeof Repeat }[] = [
+  {
+    value: "cycle",
+    label: "Siklus harian",
+    body: "Mahasiswa memilih jam hari ini, tiap beberapa menit.",
+    Icon: Repeat,
+  },
+  {
+    value: "po",
+    label: "Pre-order (PO)",
+    body: "Stok terbatas, semua diambil di satu tanggal.",
+    Icon: CalendarClock,
+  },
+];
 
 /** Name, link, cuisine, map location, description. Uncontrolled except the auto-filled link. */
 export function ProfileFields({ initial }: { initial?: Partial<ShopProfile> }) {
@@ -106,14 +136,16 @@ export function ProfileFields({ initial }: { initial?: Partial<ShopProfile> }) {
 }
 
 /**
- * Order options, hours and cycle. Controlled so the slot preview can react; values are
- * submitted through hidden inputs because a disabled checkbox wouldn't be posted.
+ * Order mode, options, hours and cycle (or PO stock and date). Controlled so the slot
+ * preview can react; values are submitted through hidden inputs because a disabled
+ * checkbox wouldn't be posted.
  */
 export function SettingsFields({
   value,
   onChange,
   inUse,
   minQuota = 1,
+  minStock = 1,
 }: {
   value: ShopSettings;
   onChange: (next: ShopSettings) => void;
@@ -121,17 +153,78 @@ export function SettingsFields({
   inUse?: Record<Fulfillment, number>;
   /** lowest default quota allowed (orders already booked in upcoming slots) */
   minQuota?: number;
+  /** lowest PO stock allowed (portions already sold) */
+  minStock?: number;
 }) {
   const offered = offeredFulfillments(value);
   const set = <K extends keyof ShopSettings>(key: K, v: ShopSettings[K]) =>
     onChange({ ...value, [key]: v });
   const hoursValid = value.open_time < value.close_time;
+  const isPo = value.order_mode === "po";
 
   return (
     <div className="space-y-5">
       {Object.entries(value).map(([k, v]) => (
-        <input key={k} type="hidden" name={k} value={String(v)} />
+        <input key={k} type="hidden" name={k} value={String(v ?? "")} />
       ))}
+
+      <fieldset>
+        <legend className="mb-2 font-semibold">Cara menerima pesanan</legend>
+        <div className="grid grid-cols-2 gap-2" role="radiogroup">
+          {MODES.map(({ value: mode, label, body, Icon }) => (
+            <button
+              key={mode}
+              type="button"
+              role="radio"
+              aria-checked={value.order_mode === mode}
+              onClick={() => set("order_mode", mode)}
+              className={clsx(
+                "rounded-xl border p-3 text-left text-sm transition",
+                value.order_mode === mode
+                  ? "border-brand-500 bg-brand-50"
+                  : "border-line hover:border-brand-500",
+              )}
+            >
+              <Icon className="mb-1 size-4 text-brand-600" />
+              <span className="block font-medium">{label}</span>
+              <span className="text-[11px] text-muted">{body}</span>
+            </button>
+          ))}
+        </div>
+      </fieldset>
+
+      {isPo && (
+        <fieldset className="grid grid-cols-2 gap-3">
+          <legend className="col-span-2 mb-2 font-semibold">Pre-order</legend>
+          <TextInput
+            label="Total stok (porsi)"
+            type="number"
+            min={minStock}
+            max={MAX_PO_STOCK}
+            title={
+              minStock > 1 ? `Minimal ${minStock}: sudah terjual ${minStock} porsi` : undefined
+            }
+            value={value.po_stock ?? ""}
+            onChange={(e) =>
+              set(
+                "po_stock",
+                e.target.value === "" ? null : Math.max(minStock, Number(e.target.value)),
+              )
+            }
+          />
+          <TextInput
+            label="Tanggal ambil"
+            type="date"
+            min={todayInJakarta()}
+            value={value.po_date ?? ""}
+            onChange={(e) => set("po_date", e.target.value || null)}
+          />
+          <p className="col-span-2 text-xs text-muted">
+            Stok dihitung dari semua menu. Mahasiswa mengambil pesanan di tanggal ini pada jam ambil
+            di bawah.
+          </p>
+        </fieldset>
+      )}
 
       <fieldset>
         <legend className="font-semibold">Pilihan pesanan</legend>
@@ -178,15 +271,17 @@ export function SettingsFields({
       </fieldset>
 
       <fieldset className="grid grid-cols-2 gap-3">
-        <legend className="col-span-2 mb-2 font-semibold">Jam buka (WIB)</legend>
+        <legend className="col-span-2 mb-2 font-semibold">
+          {isPo ? "Jam ambil (WIB)" : "Jam buka (WIB)"}
+        </legend>
         <TextInput
-          label="Buka"
+          label={isPo ? "Mulai" : "Buka"}
           type="time"
           value={value.open_time}
           onChange={(e) => set("open_time", e.target.value)}
         />
         <TextInput
-          label="Tutup"
+          label={isPo ? "Sampai" : "Tutup"}
           type="time"
           value={value.close_time}
           onChange={(e) => set("close_time", e.target.value)}
@@ -196,68 +291,83 @@ export function SettingsFields({
         )}
       </fieldset>
 
-      <fieldset>
-        <legend className="font-semibold">Hari libur</legend>
-        <p className="mb-2 text-xs text-muted">Tidak ada pesanan di hari libur. Ketuk untuk memilih.</p>
-        <div className="flex flex-wrap gap-1.5">
-          {WEEKDAYS.map((day, i) => {
-            const closed = value.closed_weekdays.includes(i);
-            const lastOpen = !closed && value.closed_weekdays.length === 6;
-            return (
-              <button
-                key={day}
-                type="button"
-                aria-pressed={closed}
-                disabled={lastOpen}
-                title={lastOpen ? "Toko harus buka minimal satu hari" : undefined}
-                onClick={() =>
-                  set(
-                    "closed_weekdays",
+      {/* PO orders are all collected on one date, so weekly closing days don't apply */}
+      {!isPo && (
+        <fieldset>
+          <legend className="font-semibold">Hari libur</legend>
+          <p className="mb-2 text-xs text-muted">
+            Tidak ada pesanan di hari libur. Ketuk untuk memilih.
+          </p>
+          <div className="flex flex-wrap gap-1.5">
+            {WEEKDAYS.map((day, i) => {
+              const closed = value.closed_weekdays.includes(i);
+              const lastOpen = !closed && value.closed_weekdays.length === 6;
+              return (
+                <button
+                  key={day}
+                  type="button"
+                  aria-pressed={closed}
+                  disabled={lastOpen}
+                  title={lastOpen ? "Toko harus buka minimal satu hari" : undefined}
+                  onClick={() =>
+                    set(
+                      "closed_weekdays",
+                      closed
+                        ? value.closed_weekdays.filter((d) => d !== i)
+                        : [...value.closed_weekdays, i].sort(),
+                    )
+                  }
+                  className={clsx(
+                    "rounded-full border px-3 py-1 text-sm",
                     closed
-                      ? value.closed_weekdays.filter((d) => d !== i)
-                      : [...value.closed_weekdays, i].sort(),
-                  )
-                }
-                className={clsx(
-                  "rounded-full border px-3 py-1 text-sm",
-                  closed
-                    ? "border-red-300 bg-red-50 text-red-700"
-                    : "border-line hover:border-brand-500 disabled:opacity-40",
-                )}
-              >
-                {day}
-              </button>
-            );
-          })}
-        </div>
-      </fieldset>
+                      ? "border-red-300 bg-red-50 text-red-700"
+                      : "border-line hover:border-brand-500 disabled:opacity-40",
+                  )}
+                >
+                  {day}
+                </button>
+              );
+            })}
+          </div>
+        </fieldset>
+      )}
 
       <fieldset className="grid grid-cols-2 gap-3">
-        <legend className="col-span-2 mb-2 font-semibold">Siklus pesanan</legend>
-        <label className="block text-xs text-muted">
-          Setiap
-          <select
-            value={value.slot_interval_minutes}
-            onChange={(e) => set("slot_interval_minutes", Number(e.target.value))}
-            className="input mt-1 text-sm text-ink"
-          >
-            {SLOT_INTERVALS.map((i) => (
-              <option key={i} value={i}>
-                {i} menit
-              </option>
-            ))}
-          </select>
-        </label>
+        <legend className="col-span-2 mb-2 font-semibold">
+          {isPo ? "Batas pesanan" : "Siklus pesanan"}
+        </legend>
+        {!isPo && (
+          <label className="block text-xs text-muted">
+            Setiap
+            <select
+              value={value.slot_interval_minutes}
+              onChange={(e) => set("slot_interval_minutes", Number(e.target.value))}
+              className="input mt-1 text-sm text-ink"
+            >
+              {SLOT_INTERVALS.map((i) => (
+                <option key={i} value={i}>
+                  {i} menit
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {!isPo && (
+          <TextInput
+            label="Batas default / slot"
+            type="number"
+            min={minQuota}
+            title={
+              minQuota > 1
+                ? `Minimal ${minQuota}: sudah ada slot dengan ${minQuota} pesanan`
+                : undefined
+            }
+            value={value.slot_quota}
+            onChange={(e) => set("slot_quota", Math.max(minQuota, Number(e.target.value)))}
+          />
+        )}
         <TextInput
-          label="Batas default / slot"
-          type="number"
-          min={minQuota}
-          title={minQuota > 1 ? `Minimal ${minQuota}: sudah ada slot dengan ${minQuota} pesanan` : undefined}
-          value={value.slot_quota}
-          onChange={(e) => set("slot_quota", Math.max(minQuota, Number(e.target.value)))}
-        />
-        <TextInput
-          label="Min. waktu siap (menit)"
+          label={isPo ? "Tutup PO (menit sebelum ambil)" : "Min. waktu siap (menit)"}
           type="number"
           min={0}
           step={5}

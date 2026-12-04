@@ -2,11 +2,12 @@ import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { TenantSettings } from "@/components/tenant-settings";
 import { ShopProfileForm } from "@/components/tenant/shop-profile-form";
-import { QrisForm } from "@/components/tenant/qris-form";
+import { PaymentForm } from "@/components/tenant/payment-form";
 import { ShopStatus } from "@/components/tenant/shop-status";
 import { requireRole } from "@/lib/auth";
 import {
   getOwnedTenant,
+  getPoSold,
   getSlotQuotas,
   getTodayBookings,
   getUnfinishedByOption,
@@ -25,10 +26,11 @@ async function ShopSettings() {
   const tenant = await getOwnedTenant(user.id);
   if (!tenant) redirect("/dashboard/setup");
 
-  const [bookings, quotas, inUse] = await Promise.all([
+  const [bookings, quotas, inUse, poSold] = await Promise.all([
     getTodayBookings(tenant.id),
     getSlotQuotas(tenant.id),
     getUnfinishedByOption(tenant.id),
+    getPoSold(tenant.id),
   ]);
 
   return (
@@ -40,7 +42,13 @@ async function ShopSettings() {
 
       <ShopStatus tenant={tenant} />
 
-      <TenantSettings initial={tenant} bookings={bookings} quotas={quotas} inUse={inUse} />
+      <TenantSettings
+        initial={tenant}
+        bookings={bookings}
+        quotas={quotas}
+        inUse={inUse}
+        poSold={poSold}
+      />
 
       <div className="grid items-start gap-6 lg:grid-cols-[1fr_340px]">
         <ShopProfileForm
@@ -56,7 +64,15 @@ async function ShopSettings() {
             contact_phone: tenant.contact_phone,
           }}
         />
-        <QrisForm tenantId={tenant.id} initialUrl={tenant.qris_image_url} />
+        <PaymentForm
+          tenantId={tenant.id}
+          initial={{
+            qris_image_url: tenant.qris_image_url,
+            bank_name: tenant.bank_name ?? null,
+            bank_account_number: tenant.bank_account_number ?? null,
+            bank_account_holder: tenant.bank_account_holder ?? null,
+          }}
+        />
       </div>
     </div>
   );

@@ -37,7 +37,7 @@ const STEPS: TourStep[] = [
   {
     target: "nav-settings",
     title: "Pengaturan",
-    body: "Atur jam buka, hari tutup, batas pesanan per slot, cara pesanan diterima, dan QRIS untuk pembayaran.",
+    body: "Atur jam buka, hari tutup, batas pesanan per slot, cara pesanan diterima, serta QRIS/rekening untuk pembayaran.",
   },
   {
     title: "Siap jualan! 🎉",

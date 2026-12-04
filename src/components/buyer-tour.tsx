@@ -46,7 +46,7 @@ function steps(signedIn: boolean): TourStep[] {
     {
       target: "nav-orders",
       title: "Pesanan saya",
-      body: "Pantau status pesananmu, bayar tunai atau QRIS setelah tenant menerimanya, dan lihat riwayatmu.",
+      body: "Pantau status pesananmu, bayar tunai, QRIS atau transfer setelah tenant menerimanya, dan lihat riwayatmu.",
     },
     {
       title: "Siap pesan! 🎉",

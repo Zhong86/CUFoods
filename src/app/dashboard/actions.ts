@@ -7,7 +7,7 @@ import type { FormState } from "@/app/auth/actions";
 import { getCurrentUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { getOwnedTenant } from "@/lib/tenants";
-import { parseShopProfile, parseShopSettings } from "@/lib/tenant-form";
+import { parseShopProfile, parseShopSettings, type ShopSettings } from "@/lib/tenant-form";
 import { formatSlot } from "@/lib/scheduling";
 import { translateGuardError } from "@/lib/slot-rules";
 import { MENU_BUCKET, storagePathFromUrl, tenantImagePrefix } from "@/lib/storage";
@@ -18,6 +18,28 @@ function uniqueError(error: { code: string; message: string }) {
   return error.message.includes("tenants_name_unique")
     ? "Nama toko ini sudah dipakai. Pilih nama lain."
     : "Link toko ini sudah dipakai. Pilih link lain.";
+}
+
+type SettingsRow = Partial<ShopSettings> & Record<string, unknown>;
+
+/**
+ * Write shop settings. On a database without the pre-order migration yet, cycle shops
+ * still save (without the PO columns); turning PO on needs the migration.
+ */
+async function writeSettings(
+  write: (row: SettingsRow) => PromiseLike<{ error: { code: string; message: string } | null }>,
+  row: SettingsRow,
+) {
+  const { error } = await write(row);
+  if (error?.code !== "PGRST204" || !/order_mode|po_stock|po_date/.test(error.message)) {
+    return { error };
+  }
+  if (row.order_mode === "po") {
+    return { error: { code: "", message: "Pre-order belum aktif di database. Hubungi admin." } };
+  }
+  const rest = { ...row };
+  for (const key of ["order_mode", "po_stock", "po_date"]) delete rest[key];
+  return write(rest);
 }
 
 async function requireTenantUser() {
@@ -44,9 +66,10 @@ export async function createShop(_prev: FormState, fd: FormData): Promise<FormSt
   if (!settings.ok) return { values, error: settings.error };
 
   const supabase = await createClient();
-  const { error } = await supabase
-    .from("tenants")
-    .insert({ ...profile.data, ...settings.data, owner_id: user.id });
+  const { error } = await writeSettings(
+    (row) => supabase.from("tenants").insert(row),
+    { ...profile.data, ...settings.data, owner_id: user.id },
+  );
   if (error) return { values, error: uniqueError(error) };
 
   revalidatePath("/dashboard", "layout");
@@ -80,10 +103,10 @@ export async function updateShopSettings(_prev: FormState, fd: FormData): Promis
   if (!settings.ok) return { error: settings.error };
 
   const supabase = await createClient();
-  const { error } = await supabase
-    .from("tenants")
-    .update(settings.data)
-    .eq("owner_id", user.id);
+  const { error } = await writeSettings(
+    (row) => supabase.from("tenants").update(row).eq("owner_id", user.id),
+    settings.data,
+  );
   if (error) return { error: translateGuardError(error.message) };
 
   updateTag(CATALOG_TAG);
@@ -133,23 +156,46 @@ export async function setSlotQuota(
   return {};
 }
 
-/** Save (or remove, when empty) the shop's QRIS image. */
-export async function saveQris(_prev: FormState, fd: FormData): Promise<FormState> {
+/** Save the shop's QRIS image and bank account; empty fields remove them. */
+export async function savePayment(_prev: FormState, fd: FormData): Promise<FormState> {
   const user = await requireTenantUser();
   const tenant = await getOwnedTenant(user.id);
   if (!tenant) return { error: "Toko tidak ditemukan." };
+  const values = formValues(fd);
 
   const url = String(fd.get("image_url") ?? "").trim() || null;
   if (url && !url.startsWith(tenantImagePrefix(tenant.id))) {
-    return { error: "Unggah ulang gambar QRIS." };
+    return { values, error: "Unggah ulang gambar QRIS." };
+  }
+  const field = (key: string, max: number) => String(fd.get(key) ?? "").trim().slice(0, max) || null;
+  const bank = {
+    bank_name: field("bank_name", 40),
+    bank_account_number: field("bank_account_number", 30),
+    bank_account_holder: field("bank_account_holder", 80),
+  };
+  const filled = Object.values(bank).filter(Boolean).length;
+  if (filled > 0 && filled < 3) {
+    return { values, error: "Isi nama bank, nomor rekening dan atas nama, atau kosongkan ketiganya." };
+  }
+  if (bank.bank_account_number && !/^[0-9 -]{5,30}$/.test(bank.bank_account_number)) {
+    return { values, error: "Nomor rekening hanya boleh berisi angka." };
   }
 
   const supabase = await createClient();
-  const { error } = await supabase
+  let { error } = await supabase
     .from("tenants")
-    .update({ qris_image_url: url })
+    .update({ qris_image_url: url, ...bank })
     .eq("id", tenant.id);
-  if (error) return { error: error.message };
+  // database without the transfer migration yet: the QRIS still saves
+  if (error?.code === "PGRST204" && filled === 0) {
+    ({ error } = await supabase.from("tenants").update({ qris_image_url: url }).eq("id", tenant.id));
+  }
+  if (error) {
+    return {
+      values,
+      error: error.code === "PGRST204" ? "Transfer bank belum aktif di database. Hubungi admin." : error.message,
+    };
+  }
 
   // drop the replaced image (best effort)
   const oldPath = storagePathFromUrl(tenant.qris_image_url);
@@ -159,5 +205,11 @@ export async function saveQris(_prev: FormState, fd: FormData): Promise<FormStat
 
   updateTag(CATALOG_TAG);
   revalidatePath("/dashboard", "layout");
-  return { message: url ? "QRIS disimpan. Mahasiswa kini bisa membayar dengan QRIS." : "QRIS dihapus." };
+  return {
+    values,
+    message:
+      url || filled
+        ? "Pembayaran disimpan. Mahasiswa kini bisa bayar online dan mengunggah bukti."
+        : "Pembayaran online dimatikan. Mahasiswa bayar tunai.",
+  };
 }

@@ -31,6 +31,14 @@ export async function getTodayBookings(tenantId: string): Promise<Record<number,
   return counts;
 }
 
+/** Portions sold in the shop's current pre-order (0 without one). */
+export async function getPoSold(tenantId: string): Promise<number> {
+  const supabase = await createClient();
+  const { data } = await supabase.rpc("po_sold", { p_tenant_id: tenantId });
+  // null too on a database without the pre-order migration
+  return typeof data === "number" ? data : 0;
+}
+
 export interface TenantWithOwner extends Tenant {
   owner: { full_name: string | null; phone: string | null } | null;
 }

@@ -63,7 +63,10 @@ or paste it into the SQL editor. Key pieces:
 | `slot_bookings(tenant, date)` | booked count per slot (students can't read others' orders) |
 | `slot_quotas` | per-slot limit for a time of day (repeats daily); `0` closes the slot |
 | guard triggers | an order option can't be switched off while unfinished orders use it; hours/cycle can't move under unfinished orders; no limit below an upcoming slot's bookings |
-| `place_order(...)` | **the only way to create an order** — locks the tenant row, checks the option is offered, the slot is today, on-cycle, after the lead time and under quota |
+| `tenants.order_mode` | `cycle` (same-day slots) or `po` (pre-order: `po_stock` portions across the menu, collected on `po_date` from `open_time`; closes `lead_time_minutes` before). `po_sold(tenant)` gives the count sold; the PO date can't move under unfinished orders and the stock can't drop below what's sold |
+| payments | `cash`, `qris` (shop's QR image) or `transfer` (shop's `bank_*` account). Non-cash orders are paid after acceptance via `submit_payment_proof(order, path)`: the image lives in the private `payment-proofs` bucket under `<order id>/`, readable by the student and the shop |
+| order steps | `pending` → `confirmed` → `ready` → `completed` (`preparing` is kept in the enum for old rows only) |
+| `place_order(...)` | **the only way to create an order** — locks the tenant row, checks the option is offered, the slot is today, on-cycle, after the lead time and under quota (in PO mode: the PO is still open and the order fits in the stock left) |
 
 ## Project layout
 

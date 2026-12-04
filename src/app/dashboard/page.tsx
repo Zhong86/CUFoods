@@ -10,9 +10,9 @@ import { shopStatus } from "@/components/tenant/shop-status";
 import { TenantTour } from "@/components/tenant/tenant-tour";
 import { requireRole } from "@/lib/auth";
 import { formatPrice } from "@/lib/format";
-import { acceptDeadline, countsAsIncome, isActive } from "@/lib/order-status";
-import { getOpenIssues, getShopOrdersToday, type ShopOrder } from "@/lib/orders";
-import { formatSlot, minutesInJakarta } from "@/lib/scheduling";
+import { PAYMENT_LABEL, acceptDeadline, countsAsIncome, isActive } from "@/lib/order-status";
+import { getOpenIssues, getShopOrdersToday, reportDate, type ShopOrder } from "@/lib/orders";
+import { formatSlot, minutesInJakarta, todayInJakarta } from "@/lib/scheduling";
 import { getOwnedTenant } from "@/lib/tenants";
 import type { Fulfillment } from "@/lib/types";
 
@@ -55,10 +55,14 @@ async function Dashboard({ searchParams }: Pick<PageProps<"/dashboard">, "search
   ]);
   const open = orders.filter((o) => isActive(o.status));
   const done = orders.filter((o) => !isActive(o.status));
+  // pre-orders for later days are listed to be accepted, but count toward their own day
+  // (or today, once handed over early: same rule as the history page)
+  const today = todayInJakarta();
+  const todays = orders.filter((o) => reportDate(o) === today);
 
   const count = (status: ShopOrder["status"]) => orders.filter((o) => o.status === status).length;
   const sum = (list: ShopOrder[]) => list.reduce((total, o) => total + o.total, 0);
-  const counted = orders.filter(countsAsIncome);
+  const counted = todays.filter(countsAsIncome);
   const income = sum(counted);
   const earned = sum(counted.filter((o) => !isActive(o.status)));
   const status = shopStatus(tenant);
@@ -120,7 +124,7 @@ async function Dashboard({ searchParams }: Pick<PageProps<"/dashboard">, "search
           <div>
             <h1 className="font-display text-3xl">Belum selesai</h1>
             <p className="text-sm text-muted">
-              {count("pending")} menunggu · {count("confirmed") + count("preparing")} diproses ·{" "}
+              {count("pending")} menunggu · {count("confirmed") + count("preparing")} diterima ·{" "}
               {count("ready")} siap diambil/diantar
             </p>
           </div>
@@ -132,10 +136,10 @@ async function Dashboard({ searchParams }: Pick<PageProps<"/dashboard">, "search
             {orders.length === 0 ? "Belum ada pesanan hari ini." : "Semua pesanan sudah selesai. 🎉"}
           </p>
         ) : (
-          groupBySlot(open).map(([minutes, slotOrders]) => (
-            <div key={minutes} className="space-y-2">
+          groupBySlot(open).map(([slotAt, slotOrders]) => (
+            <div key={slotAt} className="space-y-2">
               <h2 className="flex items-baseline gap-2">
-                <span className="text-lg font-semibold tabular-nums">{formatSlot(minutes)}</span>
+                <span className="text-lg font-semibold tabular-nums">{slotLabel(slotAt)}</span>
                 <span className="text-sm text-muted">{slotOrders.length} pesanan</span>
               </h2>
               <div className="grid gap-3 md:grid-cols-2">
@@ -228,10 +232,24 @@ function OpenIssues({ orders }: { orders: ShopOrder[] }) {
 function groupBySlot(orders: ShopOrder[]): [number, ShopOrder[]][] {
   const bySlot = new Map<number, ShopOrder[]>();
   for (const order of orders) {
-    const minutes = minutesInJakarta(new Date(order.slot_at));
-    bySlot.set(minutes, [...(bySlot.get(minutes) ?? []), order]);
+    const slotAt = new Date(order.slot_at).getTime();
+    bySlot.set(slotAt, [...(bySlot.get(slotAt) ?? []), order]);
   }
   return [...bySlot.entries()];
+}
+
+const dayFormat = new Intl.DateTimeFormat("id-ID", {
+  timeZone: "Asia/Jakarta",
+  weekday: "short",
+  day: "numeric",
+  month: "short",
+});
+
+/** "12.30" today; "Jum, 12 Des · 10.00" for a pre-order on a later day */
+function slotLabel(slotAt: number): string {
+  const slot = new Date(slotAt);
+  const time = formatSlot(minutesInJakarta(slot));
+  return todayInJakarta(slot) === todayInJakarta() ? time : `${dayFormat.format(slot)} · ${time}`;
 }
 
 function ShopOrderCard({ order, showTime }: { order: ShopOrder; showTime?: boolean }) {
@@ -256,7 +274,7 @@ function ShopOrderCard({ order, showTime }: { order: ShopOrder; showTime?: boole
 
       {order.status === "pending" && (
         <p className="rounded-lg bg-amber-50 px-2 py-1 text-xs text-amber-900">
-          Terima sebelum {timeFormat.format(acceptDeadline(order))}, atau pesanan batal otomatis.
+          Terima sebelum {deadlineFormat(acceptDeadline(order))}, atau pesanan batal otomatis.
         </p>
       )}
       {order.cancel_reason === "not_accepted" && (
@@ -315,17 +333,32 @@ const timeFormat = new Intl.DateTimeFormat("id-ID", {
   minute: "2-digit",
 });
 
-// "sudah bayar" is the student's own claim: the tenant checks their proof at handover
+/** time only when it is today; a pre-order's deadline can be days away */
+function deadlineFormat(at: Date): string {
+  return todayInJakarta(at) === todayInJakarta()
+    ? timeFormat.format(at)
+    : `${dayFormat.format(at)} ${timeFormat.format(at)}`;
+}
+
+// the proof is the student's upload: the tenant checks it against their account
 function PaymentBadge({ order }: { order: ShopOrder }) {
   if (order.payment_method === "cash") {
     return <p className="text-xs text-muted">💵 Tunai</p>;
   }
-  return order.paid_at ? (
+  const label = PAYMENT_LABEL[order.payment_method];
+  if (!order.paid_at) return <p className="text-xs text-amber-700">⏳ {label} · belum ada bukti</p>;
+  return (
     <p className="text-xs text-green-700">
-      ✅ QRIS · sudah bayar {timeFormat.format(new Date(order.paid_at))} · cek bukti
+      ✅ {label} · bukti {timeFormat.format(new Date(order.paid_at))}
+      {order.proof_url && (
+        <>
+          {" · "}
+          <a href={order.proof_url} target="_blank" rel="noreferrer" className="font-semibold underline">
+            Lihat bukti
+          </a>
+        </>
+      )}
     </p>
-  ) : (
-    <p className="text-xs text-amber-700">⏳ QRIS · belum bayar</p>
   );
 }
 

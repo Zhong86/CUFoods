@@ -1,8 +1,8 @@
-import type { Order, OrderStatus } from "./types";
+import type { Order, OrderStatus, PaymentMethod } from "./types";
 
 export const STATUS_LABEL: Record<OrderStatus, string> = {
   pending: "Menunggu tenant",
-  confirmed: "Dikonfirmasi",
+  confirmed: "Diterima",
   preparing: "Disiapkan",
   ready: "Siap",
   completed: "Selesai",
@@ -23,14 +23,15 @@ export const STATUS_STYLE: Record<OrderStatus, string> = {
 /** The forward step a tenant can take (matches set_order_status in SQL). */
 export const NEXT_STATUS: Partial<Record<OrderStatus, { status: OrderStatus; label: string }>> = {
   pending: { status: "confirmed", label: "Terima" },
-  confirmed: { status: "preparing", label: "Mulai siapkan" },
+  confirmed: { status: "ready", label: "Tandai siap" },
   preparing: { status: "ready", label: "Tandai siap" },
   ready: { status: "completed", label: "Selesai" },
 };
 
 export const TENANT_CAN_CANCEL: OrderStatus[] = ["pending", "confirmed"];
 
-export const PROGRESS: OrderStatus[] = ["pending", "confirmed", "preparing", "ready", "completed"];
+/** Three steps before completed: waiting, accepted, ready ("preparing" is no longer used). */
+export const PROGRESS: OrderStatus[] = ["pending", "confirmed", "ready", "completed"];
 
 /** Pending orders must be accepted this long before their slot (expire_unaccepted_orders). */
 export const ACCEPT_BEFORE_MINUTES = 15;
@@ -42,7 +43,7 @@ export function acceptDeadline(order: Pick<Order, "slot_at" | "created_at">): Da
   return new Date(Math.max(beforeSlot, afterPlaced));
 }
 
-/** Money the shop has or will receive: not cancelled; unclaimed only if paid by QRIS. */
+/** Money the shop has or will receive: not cancelled; unclaimed only if paid online. */
 export function countsAsIncome(order: Pick<Order, "status" | "paid_at">) {
   if (order.status === "cancelled") return false;
   if (order.status === "unclaimed") return order.paid_at !== null;
@@ -56,10 +57,16 @@ export function isActive(status: OrderStatus) {
 /** How long after an order is finished the student can still report a problem. */
 export const REPORT_WINDOW_HOURS = 24;
 
-/** The student can say "I got it" once the food is being made (matches confirm_order_received). */
+/** The student can say "I got it" once the shop accepted (matches confirm_order_received). */
 export function canConfirmReceived(status: OrderStatus) {
-  return status === "preparing" || status === "ready";
+  return status === "confirmed" || status === "preparing" || status === "ready";
 }
+
+export const PAYMENT_LABEL: Record<PaymentMethod, string> = {
+  cash: "Tunai",
+  qris: "QRIS",
+  transfer: "Transfer bank",
+};
 
 /** Whether the student can still report this order (matches report_order_issue). */
 export function canReportIssue(

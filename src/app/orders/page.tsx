@@ -60,7 +60,7 @@ async function Orders({ searchParams }: Pick<PageProps<"/orders">, "searchParams
         <p role="status" className="flex items-center gap-2 rounded-lg bg-green-50 p-3 text-sm text-green-800">
           <CheckCircle2 className="size-5 shrink-0" />
           {params.pay
-            ? "Pesanan dibuat! Tunggu tenant menerimanya dulu, baru bayar QRIS dari halaman ini."
+            ? "Pesanan dibuat! Tunggu tenant menerimanya dulu, lalu bayar dan unggah bukti bayar dari halaman ini."
             : "Pesanan dibuat! Tenant akan segera mengonfirmasi."}
         </p>
       )}

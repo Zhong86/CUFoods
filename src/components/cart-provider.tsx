@@ -59,10 +59,16 @@ const LEGACY_KEY = "cufoods:cart";
 const TENANT_DEFAULTS: Partial<Tenant> = {
   closed_weekdays: [],
   qris_image_url: null,
+  bank_name: null,
+  bank_account_number: null,
+  bank_account_holder: null,
   address: null,
   latitude: null,
   longitude: null,
   contact_phone: null,
+  order_mode: "cycle",
+  po_stock: null,
+  po_date: null,
 };
 
 // Slots are same-day only, so a slot saved on an earlier day is dropped.

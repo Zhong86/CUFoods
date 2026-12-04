@@ -20,12 +20,12 @@ export async function cancelMyOrder(orderId: string): Promise<{ error?: string }
   return {};
 }
 
-/** The student says they paid by QRIS. Not verified: they keep the proof. */
-export async function markOrderPaid(orderId: string): Promise<{ error?: string }> {
+/** The student uploaded their payment proof (QRIS / transfer); the shop checks it. */
+export async function submitPaymentProof(orderId: string, path: string): Promise<{ error?: string }> {
   if (!(await getCurrentUser())) return { error: "Silakan masuk lagi." };
   const supabase = await createClient();
-  const { error } = await supabase.rpc("mark_order_paid", { p_order_id: orderId });
-  if (error) return { error: "Pesanan ini tidak bisa ditandai sudah bayar." };
+  const { error } = await supabase.rpc("submit_payment_proof", { p_order_id: orderId, p_path: path });
+  if (error) return { error: "Bukti bayar tidak bisa disimpan untuk pesanan ini." };
   revalidatePath("/orders");
   return {};
 }

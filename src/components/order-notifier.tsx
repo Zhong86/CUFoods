@@ -33,8 +33,8 @@ function describe(e: OrderEvent, shop: string, where: string): Omit<Toast, "key"
         tone: "info",
         title: `Pesanan${no} diterima`,
         body:
-          e.payment_method === "qris" && !e.paid_at
-            ? `${shop} sudah menerima pesananmu. Sekarang kamu bisa bayar QRIS.`
+          e.payment_method && e.payment_method !== "cash" && !e.paid_at
+            ? `${shop} sudah menerima pesananmu. Sekarang bayar dan unggah buktinya.`
             : `${shop} sudah menerima pesananmu.`,
       };
     case "preparing":

@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { setTenantApproval } from "./actions";
+import { DeleteTenantButton } from "@/components/admin/delete-tenant-button";
 import { requireRole } from "@/lib/auth";
 import { offeredFulfillments, FULFILLMENT_OPTIONS } from "@/lib/scheduling";
 import { getAllTenantsForAdmin, type TenantWithOwner } from "@/lib/tenants";
@@ -67,7 +68,7 @@ function TenantRow({ tenant }: { tenant: TenantWithOwner }) {
         </p>
         {tenant.description && <p className="mt-1 text-sm">{tenant.description}</p>}
       </div>
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center justify-end gap-2">
         {tenant.is_approved && (
           <Link href={`/tenants/${tenant.slug}`} className="text-sm text-brand-600 hover:underline">
             Lihat
@@ -85,6 +86,7 @@ function TenantRow({ tenant }: { tenant: TenantWithOwner }) {
             {tenant.is_approved ? "Cabut" : "Setujui"}
           </button>
         </form>
+        <DeleteTenantButton tenantId={tenant.id} name={tenant.name} />
       </div>
     </article>
   );

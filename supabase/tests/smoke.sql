@@ -174,7 +174,8 @@ create temp table qris_order as
 select pg_temp.check('QRIS order placed, not yet paid',
   (select payment_method = 'qris' and paid_at is null from public.orders where id = (select id from qris_order)));
 select pg_temp.fails_with('no paying while the order is still pending',
-  format($$select public.mark_order_paid(%L)$$, (select id from qris_order)), 'can''t be marked as paid');
+  format($$select public.submit_payment_proof(%L, %L)$$, (select id from qris_order), (select id from qris_order) || '/proof.jpg'),
+  'can''t be marked as paid');
 reset role;
 grant select on qris_order to authenticated;
 select pg_temp.act_as('bistro@cufoods.test');
@@ -183,11 +184,16 @@ select count(*) from (select public.set_order_status(id, 'confirmed') from qris_
 reset role;
 select pg_temp.act_as('andi@cufoods.test');
 set role authenticated;
-select count(*) from (select public.mark_order_paid(id) from qris_order) x \g /dev/null
-select pg_temp.check('student marks their QRIS order as paid once accepted',
-  (select paid_at is not null from public.orders where id = (select id from qris_order)));
+select pg_temp.fails_with('a proof must sit in the order''s own folder',
+  format($$select public.submit_payment_proof(%L, 'someone-else/proof.jpg')$$, (select id from qris_order)),
+  'Invalid proof file');
+select count(*) from (select public.submit_payment_proof(id, id || '/proof.jpg') from qris_order) x \g /dev/null
+select pg_temp.check('student uploads proof for their QRIS order once accepted',
+  (select paid_at is not null and payment_proof_path = id || '/proof.jpg' from public.orders where id = (select id from qris_order)));
+select pg_temp.check('the student may store a proof for their own order',
+  public.can_see_payment_proof((select id from qris_order) || '/proof.jpg', true));
 select pg_temp.fails_with('a cash order can''t be marked paid',
-  format($$select public.mark_order_paid(%L)$$,
+  format($$select public.submit_payment_proof(%1$L, %1$L || '/proof.jpg')$$,
     (select id from public.orders where payment_method = 'cash' and student_id = auth.uid() and status <> 'cancelled' limit 1)),
   'can''t be marked as paid');
 reset role;
@@ -195,7 +201,15 @@ reset role;
 select pg_temp.act_as('sari@cufoods.test');
 set role authenticated;
 select pg_temp.fails_with('nobody can mark someone else''s order paid',
-  format($$select public.mark_order_paid(%L)$$, (select id from qris_order)), 'can''t be marked as paid');
+  format($$select public.submit_payment_proof(%1$L, %1$L || '/proof.jpg')$$, (select id from qris_order)),
+  'can''t be marked as paid');
+select pg_temp.check('nor see another student''s proof',
+  not public.can_see_payment_proof((select id from qris_order) || '/proof.jpg', false));
+reset role;
+select pg_temp.act_as('bistro@cufoods.test');
+set role authenticated;
+select pg_temp.check('the shop can see the proof', public.can_see_payment_proof((select id from qris_order) || '/proof.jpg', false));
+select pg_temp.check('but not store one', not public.can_see_payment_proof((select id from qris_order) || '/proof.jpg', true));
 reset role;
 
 select pg_temp.act_as('pasta@cufoods.test');
@@ -402,5 +416,129 @@ select pg_temp.act_as('sari@cufoods.test');
 set role authenticated;
 select pg_temp.check('another account does not see that cart', (select count(*) from public.carts) = 0);
 reset role;
+
+\echo '-- pre-order (PO)'
+-- Bake Shop sells 5 portions in total, collected the day after tomorrow
+create temp table po_item as
+select id from public.menu_items where tenant_id = 'd0000000-0000-4000-8000-000000000003' and is_available limit 1;
+grant select on po_item to authenticated;
+update public.orders set status = 'cancelled'
+where student_id = (select id from auth.users where email = 'sari@cufoods.test') and status = 'pending';
+select pg_temp.act_as('bake@cufoods.test');
+set role authenticated;
+select pg_temp.fails_with('PO needs a stock and a date',
+  $$update public.tenants set order_mode = 'po' where owner_id = auth.uid()$$, 'tenants_po_complete');
+update public.tenants
+set order_mode = 'po', po_stock = 5, po_date = (now() at time zone 'Asia/Jakarta')::date + 2
+where owner_id = auth.uid();
+reset role;
+select pg_temp.act_as('sari@cufoods.test');
+set role authenticated;
+select public.place_order('d0000000-0000-4000-8000-000000000003', 'pickup', null,
+  jsonb_build_array(jsonb_build_object('menu_item_id', (select id from po_item), 'quantity', 3))) as po_order \gset
+select pg_temp.check('PO order lands on the pickup date at opening time, numbered for that day',
+  (select (o.slot_at at time zone 'Asia/Jakarta') = t.po_date + t.open_time and o.order_date = t.po_date and o.order_no = 1
+   from public.orders o join public.tenants t on t.id = o.tenant_id where o.id = :'po_order'));
+select pg_temp.check('po_sold counts portions', public.po_sold('d0000000-0000-4000-8000-000000000003') = 3);
+select pg_temp.fails_with('cannot order more than the stock left',
+  format($$select public.place_order('d0000000-0000-4000-8000-000000000003', 'pickup', null, %L)$$,
+    jsonb_build_array(jsonb_build_object('menu_item_id', (select id from po_item), 'quantity', 3))),
+  'Not enough stock:2');
+select public.place_order('d0000000-0000-4000-8000-000000000003', 'pickup', null,
+  jsonb_build_array(jsonb_build_object('menu_item_id', (select id from po_item), 'quantity', 2))) \g /dev/null
+select pg_temp.fails_with('sold out once the stock is used up',
+  format($$select public.place_order('d0000000-0000-4000-8000-000000000003', 'pickup', null, %L)$$,
+    jsonb_build_array(jsonb_build_object('menu_item_id', (select id from po_item), 'quantity', 1))),
+  'Sold out');
+reset role;
+select pg_temp.act_as('bake@cufoods.test');
+set role authenticated;
+select pg_temp.fails_with('stock cannot drop below what is sold',
+  $$update public.tenants set po_stock = 4 where owner_id = auth.uid()$$, 'STOCK_BELOW_SOLD:5');
+select pg_temp.fails_with('pickup date cannot move while orders wait for it',
+  $$update public.tenants set po_date = po_date + 1 where owner_id = auth.uid()$$, 'PO_IN_USE');
+update public.tenants set po_stock = 8 where owner_id = auth.uid();
+reset role;
+-- the PO closes lead_time_minutes before pickup
+update public.orders set status = 'cancelled' where tenant_id = 'd0000000-0000-4000-8000-000000000003' and slot_at > now() + interval '1 day';
+update public.tenants set po_date = (now() at time zone 'Asia/Jakarta')::date - 1 where slug = 'bake-shop';
+select pg_temp.act_as('sari@cufoods.test');
+set role authenticated;
+select pg_temp.fails_with('cannot order once the PO has closed',
+  format($$select public.place_order('d0000000-0000-4000-8000-000000000003', 'pickup', null, %L)$$,
+    jsonb_build_array(jsonb_build_object('menu_item_id', (select id from po_item), 'quantity', 1))),
+  'pre-order is closed');
+reset role;
+update public.tenants set order_mode = 'cycle' where slug = 'bake-shop';
+
+\echo '-- three steps and bank transfer'
+select pg_temp.check('no order is left in the old "preparing" step',
+  not exists (select 1 from public.orders where status = 'preparing'));
+select pg_temp.fails_with('a shop needs the full account to save it',
+  $$update public.tenants set bank_name = 'BCA' where slug = 'bake-shop'$$, 'tenants_bank_complete');
+update public.tenants set bank_name = 'BCA', bank_account_number = '1234567890', bank_account_holder = 'Dewi Lestari'
+where slug = 'bake-shop';
+update public.orders set status = 'cancelled'
+where student_id = (select id from auth.users where email = 'sari@cufoods.test') and status = 'pending';
+update public.orders set created_at = created_at - interval '1 hour'
+where student_id = (select id from auth.users where email = 'sari@cufoods.test');
+update public.tenants set order_mode = 'po', po_date = (now() at time zone 'Asia/Jakarta')::date + 3 where slug = 'bake-shop';
+select pg_temp.act_as('sari@cufoods.test');
+set role authenticated;
+select public.place_order('d0000000-0000-4000-8000-000000000003', 'pickup', null,
+  jsonb_build_array(jsonb_build_object('menu_item_id', (select id from po_item), 'quantity', 1)),
+  null, null, 'transfer') as transfer_order \gset
+reset role;
+select pg_temp.act_as('bake@cufoods.test');
+set role authenticated;
+select public.set_order_status(:'transfer_order', 'confirmed') \g /dev/null
+select pg_temp.fails_with('no "preparing" step any more',
+  format($$select public.set_order_status(%L, 'preparing')$$, :'transfer_order'), 'Can''t change');
+select public.set_order_status(:'transfer_order', 'ready') \g /dev/null
+select pg_temp.check('accepted orders go straight to ready',
+  (select status = 'ready' from public.orders where id = :'transfer_order'));
+reset role;
+select pg_temp.act_as('sari@cufoods.test');
+set role authenticated;
+select public.submit_payment_proof(:'transfer_order', :'transfer_order' || '/bukti.webp') \g /dev/null
+select pg_temp.check('a transfer order is paid with a proof',
+  (select payment_method = 'transfer' and paid_at is not null from public.orders where id = :'transfer_order'));
+reset role;
+update public.tenants set bank_name = null, bank_account_number = null, bank_account_holder = null where slug = 'bake-shop';
+select pg_temp.act_as('sari@cufoods.test');
+set role authenticated;
+select pg_temp.fails_with('no transfer without the shop''s account',
+  format($$select public.place_order('d0000000-0000-4000-8000-000000000003', 'pickup', null, %L, null, null, 'transfer')$$,
+    jsonb_build_array(jsonb_build_object('menu_item_id', (select id from po_item), 'quantity', 1))),
+  'does not accept bank transfer');
+reset role;
+update public.tenants set order_mode = 'cycle' where slug = 'bake-shop';
+
+\echo '-- admin deletes a shop'
+-- Bake Shop has orders (with items, a review-able history and payment proofs), menu and carts
+insert into storage.objects (bucket_id, name) values
+  ('menu-images', 'd0000000-0000-4000-8000-000000000003/photo.webp'),
+  ('payment-proofs', :'transfer_order' || '/bukti.webp'),
+  ('menu-images', 'd0000000-0000-4000-8000-000000000001/other-shop.webp');
+select pg_temp.act_as('bake@cufoods.test');
+set role authenticated;
+select pg_temp.fails_with('a tenant cannot use the admin delete',
+  $$select public.admin_delete_tenant('d0000000-0000-4000-8000-000000000003')$$, 'Only admins');
+reset role;
+select pg_temp.act_as('admin@cufoods.test');
+set role authenticated;
+create temp table deleted_files as
+  select * from public.admin_delete_tenant('d0000000-0000-4000-8000-000000000003');
+reset role;
+select pg_temp.check('the shop is gone with its orders and menu',
+  not exists (select 1 from public.tenants where id = 'd0000000-0000-4000-8000-000000000003')
+  and not exists (select 1 from public.orders where tenant_id = 'd0000000-0000-4000-8000-000000000003')
+  and not exists (select 1 from public.menu_items where tenant_id = 'd0000000-0000-4000-8000-000000000003')
+  and not exists (select 1 from public.order_items where order_id = :'transfer_order'));
+select pg_temp.check('its files are returned for removal, and only its files',
+  (select count(*) from deleted_files) = 2
+  and not exists (select 1 from deleted_files where path like 'd0000000-0000-4000-8000-000000000001/%'));
+select pg_temp.check('the owner keeps their account',
+  exists (select 1 from public.profiles p join auth.users u on u.id = p.id where u.email = 'bake@cufoods.test'));
 
 \echo 'all checks passed'

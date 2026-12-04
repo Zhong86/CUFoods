@@ -9,7 +9,8 @@ import { createClient } from "@/lib/supabase/server";
 export interface PlaceOrderInput {
   tenantId: string;
   fulfillment: Fulfillment;
-  slotMinutes: number;
+  /** null for a pre-order: the shop's PO date sets the time */
+  slotMinutes: number | null;
   items: { menuItemId: string; quantity: number }[];
   deliveryAddress: string;
   notes: string;
@@ -30,13 +31,19 @@ const FRIENDLIER: Record<string, string> = {
   "Order is empty": "Keranjangmu kosong.",
   "Invalid quantity": "Jumlah pesanan tidak valid.",
   "This tenant does not accept QRIS": "Toko ini belum menerima QRIS. Pilih bayar tunai.",
+  "This tenant does not accept bank transfer": "Toko ini belum menerima transfer. Pilih cara bayar lain.",
   "This tenant is closed today": "Toko ini libur hari ini.",
+  "This pre-order is closed": "Pre-order toko ini sudah ditutup.",
+  "Sold out": "Stok pre-order sudah habis.",
   "Too many orders, try again later": "Kamu terlalu sering memesan. Tunggu beberapa menit lalu coba lagi.",
   "Too many pending orders":
     "Kamu masih punya 5 pesanan yang menunggu tenant. Tunggu sampai diterima sebelum memesan lagi.",
 };
 
 function translate(message: string) {
+  if (message.startsWith("Not enough stock:")) {
+    return `Stok pre-order tinggal ${message.split(":")[1]} porsi. Kurangi jumlah pesananmu.`;
+  }
   if (message.startsWith("This tenant does not offer")) {
     return "Toko ini tidak menyediakan pilihan pesanan tersebut.";
   }
@@ -60,10 +67,11 @@ export async function placeOrder(
   if (
     !validItems ||
     !FULFILLMENTS.includes(input.fulfillment) ||
-    !["cash", "qris"].includes(input.paymentMethod) ||
-    !Number.isInteger(input.slotMinutes) ||
-    input.slotMinutes < 0 ||
-    input.slotMinutes >= 24 * 60
+    !["cash", "qris", "transfer"].includes(input.paymentMethod) ||
+    (input.slotMinutes !== null &&
+      (!Number.isInteger(input.slotMinutes) ||
+        input.slotMinutes < 0 ||
+        input.slotMinutes >= 24 * 60))
   ) {
     return { error: "Ada yang salah dengan pesananmu. Periksa lalu coba lagi." };
   }
@@ -72,7 +80,8 @@ export async function placeOrder(
   const { data, error } = await supabase.rpc("place_order", {
     p_tenant_id: input.tenantId,
     p_fulfillment: input.fulfillment,
-    p_slot_at: slotToIso(input.slotMinutes),
+    // a cycle shop rejects a missing slot; a PO shop ignores it
+    p_slot_at: input.slotMinutes === null ? null : slotToIso(input.slotMinutes),
     p_items: input.items.map((i) => ({ menu_item_id: i.menuItemId, quantity: i.quantity })),
     p_delivery_address: input.deliveryAddress.trim().slice(0, 200) || null,
     p_notes: input.notes.trim().slice(0, 300) || null,

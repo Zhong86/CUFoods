@@ -4,14 +4,16 @@ import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import clsx from "clsx";
-import { Banknote, Minus, Plus, QrCode } from "lucide-react";
+import { Banknote, Landmark, Minus, Plus, QrCode } from "lucide-react";
 import type { PaymentMethod } from "@/lib/types";
 import { useCart } from "@/components/cart-provider";
 import { OrderOptions, effectiveFulfillment } from "@/components/order-options";
 import { placeOrder } from "@/app/checkout/actions";
 import { FULFILLMENT_OPTIONS, formatSlot } from "@/lib/scheduling";
 import { formatPrice } from "@/lib/format";
+import { formatPoPickup, isPreOrder, poIsOpen } from "@/lib/pre-order";
 import { useNowMinutes } from "@/lib/use-now";
+import { usePoSold } from "@/lib/use-po-sold";
 
 export function CheckoutForm({ loggedIn, hasPhone }: { loggedIn: boolean; hasPhone: boolean }) {
   const cart = useCart();
@@ -22,6 +24,8 @@ export function CheckoutForm({ loggedIn, hasPhone }: { loggedIn: boolean; hasPho
   const [chosenPayment, setPayment] = useState<PaymentMethod | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  const preOrder = cart.tenant !== null && isPreOrder(cart.tenant);
+  const poSold = usePoSold(cart.tenant?.id ?? "", preOrder);
 
   if (!cart.ready) return <div className="card mx-auto h-80 max-w-xl animate-pulse" />;
 
@@ -38,25 +42,40 @@ export function CheckoutForm({ loggedIn, hasPhone }: { loggedIn: boolean; hasPho
 
   const tenant = cart.tenant;
   const slotPassed =
+    !preOrder &&
     cart.slotMinutes !== null &&
     now !== null &&
     cart.slotMinutes < now + tenant.lead_time_minutes;
   const acceptsQris = Boolean(tenant.qris_image_url);
-  // QRIS by default when the shop has it
-  const payment: PaymentMethod = acceptsQris ? (chosenPayment ?? "qris") : "cash";
+  const acceptsTransfer = Boolean(tenant.bank_account_number);
+  // an online method by default when the shop has one
+  const offeredPayments: PaymentMethod[] = [
+    ...(acceptsQris ? ["qris" as const] : []),
+    ...(acceptsTransfer ? ["transfer" as const] : []),
+    "cash",
+  ];
+  const payment: PaymentMethod =
+    chosenPayment && offeredPayments.includes(chosenPayment) ? chosenPayment : offeredPayments[0];
   // a shop with a single order type doesn't make the student pick it
   const fulfillment = effectiveFulfillment(tenant, cart.fulfillment);
   const needsAddress = fulfillment === "delivery";
   const deliveryFee = needsAddress ? tenant.delivery_fee : 0;
   const total = cart.subtotal + deliveryFee;
+  const poLeft = poSold === null ? null : Math.max((tenant.po_stock ?? 0) - poSold, 0);
   // what still blocks the order, shown on the button instead of just greying it out
   const missing = !fulfillment
     ? "Pilih ambil/antar dulu"
-    : cart.slotMinutes === null || slotPassed
-      ? "Pilih jam dulu"
-      : needsAddress && address.trim() === ""
-        ? "Isi lokasi pengantaran"
-        : null;
+    : preOrder && !poIsOpen(tenant)
+      ? "Pre-order ditutup"
+      : preOrder && poLeft === 0
+        ? "Stok habis"
+        : preOrder && poLeft !== null && cart.itemCount > poLeft
+          ? `Stok tinggal ${poLeft} porsi`
+          : !preOrder && (cart.slotMinutes === null || slotPassed)
+            ? "Pilih jam dulu"
+            : needsAddress && address.trim() === ""
+              ? "Isi lokasi pengantaran"
+              : null;
 
   function submit() {
     setError(null);
@@ -64,7 +83,7 @@ export function CheckoutForm({ loggedIn, hasPhone }: { loggedIn: boolean; hasPho
       const result = await placeOrder({
         tenantId: tenant.id,
         fulfillment: fulfillment!,
-        slotMinutes: cart.slotMinutes!,
+        slotMinutes: preOrder ? null : cart.slotMinutes!,
         items: cart.lines.map((l) => ({ menuItemId: l.item.id, quantity: l.quantity })),
         deliveryAddress: address,
         notes,
@@ -75,8 +94,8 @@ export function CheckoutForm({ loggedIn, hasPhone }: { loggedIn: boolean; hasPho
         return;
       }
       cart.clear();
-      // QRIS is paid after the tenant accepts; `pay` only changes the confirmation text
-      router.push(`/orders?placed=${result.orderId}${payment === "qris" ? "&pay=1" : ""}`);
+      // online payments are made after the tenant accepts; `pay` only changes the confirmation text
+      router.push(`/orders?placed=${result.orderId}${payment !== "cash" ? "&pay=1" : ""}`);
     });
   }
 
@@ -91,13 +110,19 @@ export function CheckoutForm({ loggedIn, hasPhone }: { loggedIn: boolean; hasPho
             Tambah menu
           </Link>
         </div>
-        <OrderOptions tenant={tenant} />
+        <OrderOptions tenant={tenant} poSold={poSold} />
         {slotPassed && (
           <p className="rounded-lg bg-amber-50 p-2 text-sm text-amber-900">
             Jam {formatSlot(cart.slotMinutes!)} sudah lewat. Pilih slot berikutnya.
           </p>
         )}
-        {fulfillment && cart.slotMinutes !== null && !slotPassed && (
+        {fulfillment && preOrder && poIsOpen(tenant) && poLeft !== 0 && (
+          <p className="rounded-lg bg-green-50 p-2 text-sm text-green-800">
+            {FULFILLMENT_OPTIONS.find((o) => o.value === fulfillment)?.label} ·{" "}
+            <b>{formatPoPickup(tenant)} WIB</b>
+          </p>
+        )}
+        {fulfillment && !preOrder && cart.slotMinutes !== null && !slotPassed && (
           <p className="rounded-lg bg-green-50 p-2 text-sm text-green-800">
             {FULFILLMENT_OPTIONS.find((o) => o.value === fulfillment)?.label} · siap tepat pukul{" "}
             <b>{formatSlot(cart.slotMinutes)} WIB</b> hari ini
@@ -140,14 +165,23 @@ export function CheckoutForm({ loggedIn, hasPhone }: { loggedIn: boolean; hasPho
 
       <section className="card space-y-2 p-4">
         <h2 className="text-sm font-semibold">Pembayaran</h2>
-        {/* shops without a QR only take cash, so there's nothing to choose */}
+        {/* shops without a QR or account only take cash, so there's nothing to choose */}
         {acceptsQris && (
           <PaymentOption
             checked={payment === "qris"}
             onSelect={() => setPayment("qris")}
             Icon={QrCode}
             title="QRIS"
-            body="Bayar lewat QR toko setelah tenant menerima pesananmu, atau saat makanan diterima."
+            body="Bayar lewat QR toko setelah tenant menerima pesananmu, lalu unggah bukti bayar."
+          />
+        )}
+        {acceptsTransfer && (
+          <PaymentOption
+            checked={payment === "transfer"}
+            onSelect={() => setPayment("transfer")}
+            Icon={Landmark}
+            title="Transfer bank"
+            body={`Transfer ke ${tenant.bank_name} setelah tenant menerima pesananmu, lalu unggah bukti bayar.`}
           />
         )}
         <PaymentOption

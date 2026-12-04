@@ -5,6 +5,7 @@ import clsx from "clsx";
 import { Bell, BellOff, Volume2, VolumeX, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import {
+  TIME_ZONE,
   WEEKDAYS,
   formatSlot,
   minutesInJakarta,
@@ -21,6 +22,16 @@ export interface AlertShop {
   openTime: string;
   closeTime: string;
   closedWeekdays: number[];
+  /** pickup date and hours of the shop's pre-order; null in cycle mode */
+  preOrder: string | null;
+}
+
+interface ChangedOrder {
+  id: string;
+  order_no: number;
+  paid_at: string | null;
+  received_at: string | null;
+  issue_reported_at: string | null;
 }
 
 interface Toast {
@@ -30,6 +41,12 @@ interface Toast {
 }
 
 const SOUND_KEY = "cufoods:alert-sound";
+// pre-orders arrive for a later day
+const dayFormat = new Intl.DateTimeFormat("id-ID", {
+  timeZone: TIME_ZONE,
+  day: "numeric",
+  month: "short",
+});
 const REMINDER_LEAD = 15; // minutes before opening/closing
 
 /**
@@ -97,23 +114,53 @@ export function TenantAlerts({ shop }: { shop: AlertShop }) {
   });
 
   const onNewOrder = useEffectEvent((row: { order_no: number; slot_at: string }) => {
-    const slot = formatSlot(minutesInJakarta(new Date(row.slot_at)));
-    notify(`Pesanan baru #${row.order_no}`, `Untuk pukul ${slot}. Terima dalam 15 menit sebelum slot.`, true);
+    const at = new Date(row.slot_at);
+    const slot = formatSlot(minutesInJakarta(at));
+    const when =
+      todayInJakarta(at) === todayInJakarta() ? `pukul ${slot}` : `${dayFormat.format(at)} ${slot}`;
+    notify(`Pesanan baru #${row.order_no}`, `Untuk ${when}. Terima dalam 15 menit sebelum slot.`, true);
     if (document.visibilityState !== "visible") {
       unseen.current += 1;
       document.title = `(${unseen.current}) ${document.title.replace(/^\(\d+\) /, "")}`;
     }
   });
 
-  // new orders for this shop (Realtime INSERT, RLS-checked)
+  // Things the student does to an existing order. An UPDATE only carries the new row, so
+  // a fresh timestamp marks what just happened; `seen` keeps each event to one alert.
+  const seen = useRef(new Set<string>());
+  const onOrderChange = useEffectEvent((row: ChangedOrder) => {
+    const fresh = (at: string | null) => at !== null && Date.now() - new Date(at).getTime() < 60_000;
+    const once = (key: string) => !seen.current.has(key) && Boolean(seen.current.add(key));
+    if (fresh(row.paid_at) && once(`paid:${row.id}:${row.paid_at}`)) {
+      notify(
+        `Bukti bayar masuk #${row.order_no}`,
+        "Cek buktinya di Dasbor dan cocokkan dengan mutasi rekening/e-wallet.",
+        true,
+      );
+    }
+    if (fresh(row.received_at) && once(`received:${row.id}`)) {
+      notify(`Pesanan #${row.order_no} sudah diterima`, "Pelanggan mengonfirmasi pesanannya sampai.", false);
+    }
+    if (fresh(row.issue_reported_at) && once(`issue:${row.id}`)) {
+      notify(`Laporan untuk #${row.order_no}`, "Pelanggan melaporkan masalah. Cek di Dasbor.", true);
+    }
+  });
+
+  // new orders and student actions for this shop (Realtime, RLS-checked)
   useEffect(() => {
     const supabase = createClient();
+    const filter = `tenant_id=eq.${shop.id}`;
     const channel = supabase
       .channel(`alerts:${shop.id}`)
       .on(
         "postgres_changes",
-        { event: "INSERT", schema: "public", table: "orders", filter: `tenant_id=eq.${shop.id}` },
+        { event: "INSERT", schema: "public", table: "orders", filter },
         (payload) => onNewOrder(payload.new as { order_no: number; slot_at: string }),
+      )
+      .on(
+        "postgres_changes",
+        { event: "UPDATE", schema: "public", table: "orders", filter },
+        (payload) => onOrderChange(payload.new as ChangedOrder),
       )
       .subscribe();
     return () => {
@@ -126,7 +173,8 @@ export function TenantAlerts({ shop }: { shop: AlertShop }) {
   const close = timeToMinutes(shop.closeTime);
   const checkReminders = useEffectEvent(() => {
     const date = new Date();
-    if (shop.closedWeekdays.includes(weekdayInJakarta(date))) return;
+    // a pre-order has no daily opening hours to be reminded of
+    if (shop.preOrder || shop.closedWeekdays.includes(weekdayInJakarta(date))) return;
     const minutes = minutesInJakarta(date);
     const reminders: [number, string, string][] = [
       [open - REMINDER_LEAD, "Toko buka 15 menit lagi", `${shop.name} buka pukul ${formatSlot(open)}.`],
@@ -174,7 +222,9 @@ export function TenantAlerts({ shop }: { shop: AlertShop }) {
     if (next && audio.current) chime(audio.current);
   }
 
-  const status = shopStatus(now, today, open, close, shop.closedWeekdays);
+  const status = shop.preOrder
+    ? { text: `Pre-order · ambil ${shop.preOrder}`, tone: "bg-brand-50 text-brand-700", dot: "bg-brand-500" }
+    : shopStatus(now, today, open, close, shop.closedWeekdays);
 
   return (
     <>

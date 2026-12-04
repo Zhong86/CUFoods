@@ -2,9 +2,10 @@
 
 import { useActionState, useState, useTransition } from "react";
 import clsx from "clsx";
-import { Minus, Plus } from "lucide-react";
+import { CalendarClock, Minus, Plus } from "lucide-react";
 import type { Fulfillment, Tenant } from "@/lib/types";
 import { slotAvailability, type SlotAvailability, type SlotQuotas } from "@/lib/scheduling";
+import { formatPoCloses, formatPoPickup, poIsOpen } from "@/lib/pre-order";
 import { pickSettings, type ShopSettings } from "@/lib/tenant-form";
 import { useNowMinutes } from "@/lib/use-now";
 import { useSubmitWithoutReset } from "@/lib/use-submit-without-reset";
@@ -17,11 +18,14 @@ export function TenantSettings({
   bookings,
   quotas,
   inUse,
+  poSold,
 }: {
   initial: Tenant;
   bookings: Record<number, number>;
   quotas: SlotQuotas;
   inUse: Record<Fulfillment, number>;
+  /** portions sold in the saved pre-order */
+  poSold: number;
 }) {
   const [settings, setSettings] = useState<ShopSettings>(() => pickSettings(initial));
   const [state, action, pending] = useActionState(updateShopSettings, {});
@@ -48,6 +52,12 @@ export function TenantSettings({
     ...slots.filter((s) => !s.custom && isUpcoming(s.minutes)).map((s) => s.booked),
   );
 
+  // sold portions belong to the saved PO's pickup moment; a new date starts from zero
+  const poSaved =
+    initial.order_mode === "po" &&
+    settings.po_date === initial.po_date &&
+    settings.open_time === initial.open_time;
+
   return (
     <div className="grid gap-6 lg:grid-cols-[380px_1fr]">
       <form onSubmit={submit} className="card space-y-5 p-5">
@@ -56,36 +66,105 @@ export function TenantSettings({
           onChange={setSettings}
           inUse={inUse}
           minQuota={scheduleSaved ? minDefault : 1}
+          minStock={poSaved ? Math.max(1, poSold) : 1}
         />
         <FormAlert state={state} />
         <SubmitButton pending={pending}>Simpan pengaturan</SubmitButton>
       </form>
 
-      <section className="card p-5">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="font-semibold">Slot hari ini</h2>
-          <p className="text-xs text-muted">
-            {slots.length} slot · maks. {slots.reduce((n, s) => n + s.quota, 0)} pesanan/hari
+      {settings.order_mode === "po" ? (
+        <PoSummary settings={settings} saved={poSaved} sold={poSaved ? poSold : 0} />
+      ) : (
+        <section className="card p-5">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 className="font-semibold">Slot hari ini</h2>
+            <p className="text-xs text-muted">
+              {slots.length} slot · maks. {slots.reduce((n, s) => n + s.quota, 0)} pesanan/hari
+            </p>
+          </div>
+          <p className="mt-1 text-xs text-muted">
+            {scheduleSaved
+              ? "Atur batas tiap jam dengan − / +. Berlaku setiap hari; batas tidak bisa di bawah pesanan yang sudah masuk."
+              : "Simpan jadwal baru dulu untuk mengatur batas per slot."}
           </p>
-        </div>
-        <p className="mt-1 text-xs text-muted">
-          {scheduleSaved
-            ? "Atur batas tiap jam dengan − / +. Berlaku setiap hari; batas tidak bisa di bawah pesanan yang sudah masuk."
-            : "Simpan jadwal baru dulu untuk mengatur batas per slot."}
-        </p>
-        <ul className="mt-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
-          {slots.map((s) => (
-            <SlotCard
-              key={s.minutes}
-              slot={s}
-              upcoming={isUpcoming(s.minutes)}
-              closedForOrders={now !== null && s.minutes < now + settings.lead_time_minutes}
-              editable={scheduleSaved}
-            />
-          ))}
-        </ul>
-      </section>
+          <ul className="mt-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+            {slots.map((s) => (
+              <SlotCard
+                key={s.minutes}
+                slot={s}
+                upcoming={isUpcoming(s.minutes)}
+                closedForOrders={now !== null && s.minutes < now + settings.lead_time_minutes}
+                editable={scheduleSaved}
+              />
+            ))}
+          </ul>
+        </section>
+      )}
     </div>
+  );
+}
+
+function PoSummary({
+  settings,
+  saved,
+  sold,
+}: {
+  settings: ShopSettings;
+  saved: boolean;
+  sold: number;
+}) {
+  const stock = settings.po_stock ?? 0;
+  const pct = stock ? Math.min(100, (sold / stock) * 100) : 0;
+  const ready = settings.po_date !== null && stock > 0;
+
+  return (
+    <section className="card space-y-4 p-5">
+      <h2 className="flex items-center gap-2 font-semibold">
+        <CalendarClock className="size-5 text-brand-600" /> Pre-order
+      </h2>
+      {!ready ? (
+        <p className="text-sm text-muted">Isi total stok dan tanggal ambil, lalu simpan.</p>
+      ) : (
+        <>
+          <div>
+            <div className="flex items-baseline justify-between text-sm">
+              <span className="font-semibold tabular-nums">
+                {sold}/{stock} porsi terjual
+              </span>
+              <span className="text-xs text-muted">
+                {sold >= stock ? "Habis" : `sisa ${stock - sold}`}
+              </span>
+            </div>
+            <div className="mt-2 h-2 overflow-hidden rounded-full bg-zinc-100">
+              <div
+                className={clsx("h-full", pct >= 100 ? "bg-red-500" : "bg-brand-500")}
+                style={{ width: `${pct}%` }}
+              />
+            </div>
+          </div>
+          <dl className="grid gap-2 text-sm sm:grid-cols-2">
+            <div className="rounded-xl bg-surface p-3">
+              <dt className="text-xs text-muted">Diambil</dt>
+              <dd className="font-medium">{formatPoPickup(settings)}</dd>
+            </div>
+            <div className="rounded-xl bg-surface p-3">
+              <dt className="text-xs text-muted">Pesanan ditutup</dt>
+              <dd className="font-medium">
+                {formatPoCloses(settings)}
+                {saved && !poIsOpen(settings) && (
+                  <span className="text-red-600"> · sudah tutup</span>
+                )}
+              </dd>
+            </div>
+          </dl>
+          <p className="text-xs text-muted">
+            {saved
+              ? "Pesanan PO muncul di Dasbor sejak masuk, dikelompokkan per tanggal ambil. Setelah semua selesai, ganti tanggal untuk membuka PO berikutnya."
+              : "Simpan untuk membuka PO ini. Penjualan dihitung ulang dari nol untuk tanggal baru."}
+          </p>
+        </>
+      )}
+    </section>
   );
 }
 

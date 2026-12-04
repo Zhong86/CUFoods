@@ -1,15 +1,22 @@
 import Link from "next/link";
 import clsx from "clsx";
-import { Banknote, CheckCircle2, QrCode } from "lucide-react";
+import { Banknote, CheckCircle2, Landmark, QrCode } from "lucide-react";
 import { CancelOrderButton } from "@/components/cancel-order-button";
 import { ConfirmReceivedButton, ReportIssue } from "@/components/order-receipt";
-import { PayQris } from "@/components/pay-qris";
+import { PayOnline } from "@/components/pay-online";
 import { PickupInfo } from "@/components/pickup-info";
 import { ReorderButton } from "@/components/reorder-button";
 import { ReviewForm } from "@/components/reviews/review-form";
 import { OrderStatusBadge } from "@/components/order-status-badge";
 import { formatPrice } from "@/lib/format";
-import { PROGRESS, acceptDeadline, canConfirmReceived, canReportIssue, isActive } from "@/lib/order-status";
+import {
+  PAYMENT_LABEL,
+  PROGRESS,
+  acceptDeadline,
+  canConfirmReceived,
+  canReportIssue,
+  isActive,
+} from "@/lib/order-status";
 import type { StudentOrder } from "@/lib/orders";
 import { FULFILLMENT_OPTIONS, TIME_ZONE, minutesInJakarta, formatSlot, todayInJakarta } from "@/lib/scheduling";
 import { whatsappUrl } from "@/lib/whatsapp";
@@ -34,7 +41,8 @@ export function OrderCard({
   const isToday = todayInJakarta(slot) === todayInJakarta();
   const when = `${isToday ? "Hari ini" : dateFormat.format(slot)}, ${formatSlot(minutesInJakarta(slot))} WIB`;
   const option = FULFILLMENT_OPTIONS.find((f) => f.value === order.fulfillment)?.label;
-  const step = PROGRESS.indexOf(order.status);
+  // old orders may still be "preparing": shown as accepted
+  const step = PROGRESS.indexOf(order.status === "preparing" ? "confirmed" : order.status);
 
   return (
     <article className={clsx("card space-y-3 p-4", highlight && "ring-2 ring-green-500")}>
@@ -155,13 +163,32 @@ function Payment({ order }: { order: StudentOrder }) {
       </p>
     );
   }
+  const method = order.payment_method;
+  const label = PAYMENT_LABEL[method];
+  const Icon = method === "qris" ? QrCode : Landmark;
+  const canPay =
+    order.tenant &&
+    (method === "qris" ? order.tenant.qris_image_url : order.tenant.bank_account_number);
+  const pay = (reupload: boolean) =>
+    canPay && order.tenant ? (
+      <PayOnline
+        orderId={order.id}
+        method={method}
+        shop={order.tenant}
+        total={order.total}
+        reupload={reupload}
+      />
+    ) : null;
+
   if (order.paid_at) {
     return (
-      <p className="flex items-center gap-2 rounded-lg bg-green-50 p-2 text-sm text-green-800">
-        <CheckCircle2 className="size-4 shrink-0" />
-        QRIS · kamu tandai sudah bayar pukul {timeFormat.format(new Date(order.paid_at))}. Simpan
-        bukti bayarmu.
-      </p>
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-green-50 p-2 text-sm text-green-800">
+        <span className="flex items-center gap-2">
+          <CheckCircle2 className="size-4 shrink-0" />
+          {label} · bukti bayar terkirim pukul {timeFormat.format(new Date(order.paid_at))}
+        </span>
+        {isActive(order.status) && pay(true)}
+      </div>
     );
   }
   if (order.status === "cancelled") return null;
@@ -169,24 +196,17 @@ function Payment({ order }: { order: StudentOrder }) {
   if (order.status === "pending") {
     return (
       <p className="flex items-center gap-2 rounded-lg bg-surface p-2 text-sm text-muted">
-        <QrCode className="size-4 shrink-0" /> QRIS · bayar setelah tenant menerima pesananmu
+        <Icon className="size-4 shrink-0" /> {label} · bayar setelah tenant menerima pesananmu
       </p>
     );
   }
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-amber-50 p-2 text-sm text-amber-900">
       <span className="flex items-center gap-2">
-        <QrCode className="size-4 shrink-0" /> QRIS · belum dibayar
+        <Icon className="size-4 shrink-0" /> {label} · belum ada bukti bayar
       </span>
-      {order.tenant?.qris_image_url ? (
-        <PayQris
-          orderId={order.id}
-          shopName={order.tenant.name}
-          qrUrl={order.tenant.qris_image_url}
-          total={order.total}
-        />
-      ) : (
-        <span className="text-xs">QR toko tidak tersedia, bayar langsung ke tenant.</span>
+      {pay(false) ?? (
+        <span className="text-xs">Info pembayaran toko tidak tersedia, bayar langsung ke tenant.</span>
       )}
     </div>
   );

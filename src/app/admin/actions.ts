@@ -21,3 +21,34 @@ export async function setTenantApproval(tenantId: string, approved: boolean) {
   updateTag(CATALOG_TAG);
   revalidatePath("/admin");
 }
+
+/**
+ * Delete a shop with everything in it: orders (items, reviews, payments), menu, slot
+ * limits, carts, and its uploaded files. The owner's account stays. Can't be undone.
+ */
+export async function deleteTenant(tenantId: string): Promise<{ error?: string }> {
+  const user = await getCurrentUser();
+  if (user?.role !== "admin") redirect("/");
+
+  const supabase = await createClient();
+  // admin_delete_tenant re-checks the admin role and returns the files left behind
+  const { data, error } = await supabase.rpc("admin_delete_tenant", { p_tenant_id: tenantId });
+  if (error) {
+    return {
+      error: error.message.includes("Could not find the function")
+        ? "Hapus toko belum aktif di database. Jalankan migrasi terbaru dulu."
+        : "Gagal menghapus toko. Coba lagi.",
+    };
+  }
+
+  // best effort: a leftover file is harmless, the shop is already gone
+  const files = (data ?? []) as { bucket: string; path: string }[];
+  for (const bucket of new Set(files.map((f) => f.bucket))) {
+    const paths = files.filter((f) => f.bucket === bucket).map((f) => f.path);
+    await supabase.storage.from(bucket).remove(paths);
+  }
+
+  updateTag(CATALOG_TAG);
+  revalidatePath("/admin");
+  return {};
+}

@@ -15,7 +15,7 @@
 --   sari@cufoods.test         student (has orders today)
 --
 -- Today's orders are placed around the current WIB time at Local Bites Bistro:
--- earlier slots are completed/ready, upcoming ones pending/confirmed/preparing,
+-- earlier slots are completed/ready, upcoming ones pending/confirmed,
 -- and one upcoming slot is filled to its quota so it shows as "Full".
 
 begin;
@@ -166,7 +166,7 @@ begin
       -- slot offset (in 30-min steps), student, status, fulfillment, item, qty
       (-2, v_andi, 'completed'::public.order_status, 'pickup'::public.fulfillment_type, 'Nasi Goreng Spesial', 1),
       (-1, v_sari, 'ready',     'dine_in',  'Gourmet Burger', 1),
-      ( 1, v_andi, 'preparing', 'delivery', 'Seafood Paella', 2),
+      ( 1, v_andi, 'confirmed', 'delivery', 'Seafood Paella', 2),
       ( 1, v_sari, 'confirmed', 'pickup',   'Vegetable Curry', 1),
       ( 2, v_sari, 'pending',   'pickup',   'Iced Lemon Tea', 3),
       ( 2, v_andi, 'cancelled', 'pickup',   'Gourmet Burger', 1),

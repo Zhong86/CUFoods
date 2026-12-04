@@ -6,6 +6,7 @@ import { googleMapsUrl } from "@/lib/geocode";
 import { FoodImage } from "@/components/food-image";
 import { MenuItemCard } from "@/components/menu-item-card";
 import { OrderPanel } from "@/components/order-panel";
+import { ShopPreOrder } from "@/components/pre-order-info";
 import { StarRating } from "@/components/star-rating";
 import { getShop, listReviews, listShopSlugs } from "@/lib/catalog";
 import { OpenBadge } from "@/components/open-badge";
@@ -69,6 +70,8 @@ async function TenantContent({ params }: Pick<PageProps<"/tenants/[slug]">, "par
         </header>
 
         {tenant.description && <p className="text-muted">{tenant.description}</p>}
+
+        <ShopPreOrder tenant={tenant} />
 
         {menu.length === 0 && (
           <p className="card p-6 text-center text-sm text-muted">

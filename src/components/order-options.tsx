@@ -12,9 +12,11 @@ import {
   type SlotQuotas,
 } from "@/lib/scheduling";
 import { formatPrice } from "@/lib/format";
+import { isPreOrder } from "@/lib/pre-order";
 import { useNowMinutes, useWeekday } from "@/lib/use-now";
 import { useSlotBookings } from "@/lib/use-slot-bookings";
 import { useCart } from "./cart-provider";
+import { PreOrderInfo } from "./pre-order-info";
 
 const ICONS: Record<Fulfillment, typeof Bike> = {
   pickup: Footprints,
@@ -32,38 +34,39 @@ export function effectiveFulfillment(
   return offered.length === 1 ? offered[0] : null;
 }
 
-/** Order type (pickup / delivery / dine-in) and today's time slot, saved on the cart. */
-export function OrderOptions({ tenant }: { tenant: Tenant }) {
+/**
+ * Order type (pickup / delivery / dine-in) and today's time slot, saved on the cart.
+ * A pre-order has no slot to pick: `poSold` (portions sold) is shown instead.
+ */
+export function OrderOptions({ tenant, poSold }: { tenant: Tenant; poSold: number | null }) {
   const cart = useCart();
   const { bookings, quotas, loaded } = useSlotBookings(tenant.id);
   const offered = offeredFulfillments(tenant);
   const fulfillment = effectiveFulfillment(tenant, cart.fulfillment);
+  // options the shop doesn't offer are left out
+  const shown = FULFILLMENT_OPTIONS.filter((o) => offered.includes(o.value));
 
   return (
     <div>
       <p className="mb-2 text-sm text-muted">Pilihan pesanan</p>
       <div className="grid gap-2">
-        {FULFILLMENT_OPTIONS.map(({ value, label }) => {
+        {shown.map(({ value, label }) => {
           const Icon = ICONS[value];
-          const available = offered.includes(value);
           return (
             <button
               key={value}
               type="button"
-              disabled={!available}
               onClick={() => cart.setFulfillment(tenant, value)}
               className={clsx(
                 "flex items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-sm font-medium transition",
                 fulfillment === value
                   ? "border-brand-500 bg-brand-500 text-white"
                   : "border-brand-200 hover:border-brand-500",
-                !available && "cursor-not-allowed border-dashed opacity-40 hover:border-brand-200",
               )}
             >
               <Icon className="size-4" />
               {label}
-              {!available && <span className="text-xs">(tidak tersedia)</span>}
-              {value === "delivery" && available && (
+              {value === "delivery" && (
                 <span className="text-xs opacity-80">+{formatPrice(tenant.delivery_fee)}</span>
               )}
             </button>
@@ -71,14 +74,18 @@ export function OrderOptions({ tenant }: { tenant: Tenant }) {
         })}
       </div>
 
-      <SlotPicker
-        tenant={tenant}
-        bookings={bookings}
-        quotas={quotas}
-        loaded={loaded}
-        selected={cart.slotMinutes}
-        onSelect={(m) => cart.setSlot(tenant, m)}
-      />
+      {isPreOrder(tenant) ? (
+        <PreOrderInfo tenant={tenant} sold={poSold} className="mt-4" />
+      ) : (
+        <SlotPicker
+          tenant={tenant}
+          bookings={bookings}
+          quotas={quotas}
+          loaded={loaded}
+          selected={cart.slotMinutes}
+          onSelect={(m) => cart.setSlot(tenant, m)}
+        />
+      )}
     </div>
   );
 }

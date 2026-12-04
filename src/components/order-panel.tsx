@@ -71,7 +71,9 @@ export function OrderPanel({ tenant }: { tenant: Tenant }) {
       </Link>
       {lines.length > 0 && (
         <p className="mt-2 text-center text-xs text-muted">
-          Pilih ambil/antar dan jam di halaman checkout.
+          {tenant.order_mode === "po"
+            ? "Pilih ambil/antar di halaman checkout."
+            : "Pilih ambil/antar dan jam di halaman checkout."}
         </p>
       )}
     </section>

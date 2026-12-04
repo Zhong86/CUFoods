@@ -1,7 +1,7 @@
 // Parses and validates tenant forms. Mirrors the CHECK constraints on public.tenants,
 // so users get a friendly message instead of a database error.
 import type { Tenant } from "./types";
-import { timeToMinutes } from "./scheduling";
+import { timeToMinutes, todayInJakarta } from "./scheduling";
 
 export const SLOT_INTERVALS = [10, 15, 20, 30, 45, 60] as const;
 
@@ -32,6 +32,9 @@ export type ShopSettings = Pick<
   | "offers_delivery"
   | "delivery_fee"
   | "closed_weekdays"
+  | "order_mode"
+  | "po_stock"
+  | "po_date"
 >;
 
 export function slugify(name: string): string {
@@ -98,7 +101,10 @@ export function profileFromValues(values: Record<string, string> | undefined): P
   };
 }
 
+export const MAX_PO_STOCK = 5000;
+
 export function parseShopSettings(fd: FormData): Result<ShopSettings> {
+  const isPo = text(fd, "order_mode") === "po";
   const data: ShopSettings = {
     open_time: text(fd, "open_time"),
     close_time: text(fd, "close_time"),
@@ -119,6 +125,10 @@ export function parseShopSettings(fd: FormData): Result<ShopSettings> {
           .filter((d) => Number.isInteger(d) && d >= 0 && d <= 6),
       ),
     ].sort(),
+    order_mode: isPo ? "po" : "cycle",
+    // kept when switching back to cycle, so the next PO starts from the last one
+    po_stock: int(fd, "po_stock") || null,
+    po_date: /^\d{4}-\d{2}-\d{2}$/.test(text(fd, "po_date")) ? text(fd, "po_date") : null,
   };
 
   const timeOk = (t: string) => /^\d{2}:\d{2}$/.test(t);
@@ -144,6 +154,15 @@ export function parseShopSettings(fd: FormData): Result<ShopSettings> {
   if (data.closed_weekdays.length >= 7) {
     return { ok: false, error: "Toko harus buka minimal satu hari dalam seminggu." };
   }
+  if (isPo) {
+    if (!(data.po_stock !== null && data.po_stock >= 1 && data.po_stock <= MAX_PO_STOCK)) {
+      return { ok: false, error: `Total stok PO harus 1–${MAX_PO_STOCK} porsi.` };
+    }
+    if (!data.po_date) return { ok: false, error: "Pilih tanggal ambil PO." };
+    if (data.po_date < todayInJakarta()) {
+      return { ok: false, error: "Tanggal ambil PO tidak boleh sebelum hari ini." };
+    }
+  }
 
   return { ok: true, data };
 }
@@ -159,6 +178,9 @@ const SETTINGS_KEYS = [
   "offers_delivery",
   "delivery_fee",
   "closed_weekdays",
+  "order_mode",
+  "po_stock",
+  "po_date",
 ] as const satisfies readonly (keyof ShopSettings)[];
 
 export function pickSettings(tenant: ShopSettings): ShopSettings {
