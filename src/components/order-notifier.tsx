@@ -6,64 +6,14 @@ import Link from "next/link";
 import clsx from "clsx";
 import { BellRing, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
-
-interface OrderEvent {
-  id: string;
-  status: string;
-  order_no?: number | null;
-  fulfillment?: string;
-  cancel_reason?: string | null;
-  payment_method?: string;
-  paid_at?: string | null;
-}
+import { studentMessage, type OrderEvent } from "@/lib/order-messages";
+import { enablePush, needsHomeScreen, showLocalNotification } from "@/lib/push-client";
 
 interface Toast {
   key: number;
   title: string;
   body: string;
   tone: "good" | "info" | "bad";
-}
-
-/** What to tell the student for each status change ({where} = the pickup spot). */
-function describe(e: OrderEvent, shop: string, where: string): Omit<Toast, "key"> | null {
-  const no = e.order_no ? ` #${e.order_no}` : "";
-  switch (e.status) {
-    case "confirmed":
-      return {
-        tone: "info",
-        title: `Pesanan${no} diterima`,
-        body:
-          e.payment_method && e.payment_method !== "cash" && !e.paid_at
-            ? `${shop} sudah menerima pesananmu. Sekarang bayar dan unggah buktinya.`
-            : `${shop} sudah menerima pesananmu.`,
-      };
-    case "preparing":
-      return { tone: "info", title: `Pesanan${no} sedang disiapkan`, body: `${shop} mulai memasak.` };
-    case "ready":
-      return {
-        tone: "good",
-        title: `Pesanan${no} siap! 🎉`,
-        body:
-          e.fulfillment === "delivery"
-            ? `${shop} sedang mengantar pesananmu.`
-            : `Ambil di ${where}. Sebutkan nomor${no}.`,
-      };
-    case "completed":
-      return { tone: "good", title: `Pesanan${no} selesai`, body: "Selamat makan! Jangan lupa beri rating." };
-    case "cancelled":
-      return {
-        tone: "bad",
-        title: `Pesanan${no} dibatalkan`,
-        body:
-          e.cancel_reason === "not_accepted"
-            ? `${shop} tidak menerima pesanan tepat waktu.`
-            : `${shop} membatalkan pesananmu.`,
-      };
-    case "unclaimed":
-      return { tone: "bad", title: `Pesanan${no} tidak diambil`, body: `Hubungi ${shop} jika ada kendala.` };
-    default:
-      return null;
-  }
 }
 
 // A short two-note chime with Web Audio (no sound file to load).
@@ -105,16 +55,15 @@ export function OrderNotifier({ studentId }: { studentId: string }) {
       .maybeSingle<{ tenant: { name: string; location: string | null; address: string | null } | null }>();
     const shop = data?.tenant?.name ?? "Toko";
     const where = data?.tenant?.location ?? data?.tenant?.address ?? shop;
-    const message = describe(event, shop, where);
+    const message = studentMessage(event, shop, where);
     if (!message) return;
 
     const key = Date.now() + Math.random();
     setToasts((list) => [...list.slice(-2), { ...message, key }]);
     setTimeout(() => setToasts((list) => list.filter((t) => t.key !== key)), 10_000);
     chime();
-    if (document.hidden && "Notification" in window && Notification.permission === "granted") {
-      new Notification(message.title, { body: message.body, tag: event.id, icon: "/icon.png" });
-    }
+    // tagged like the web push for this event, so the two never show twice
+    if (document.hidden) void showLocalNotification(message, "/orders");
     router.refresh();
   });
 
@@ -176,25 +125,45 @@ export function OrderNotifier({ studentId }: { studentId: string }) {
 /** Button that asks the browser for notification permission (shown until decided). */
 export function EnableNotifications() {
   const [permission, setPermission] = useState<NotificationPermission | "unsupported" | null>(null);
+  const [homeScreen, setHomeScreen] = useState(false);
 
   useEffect(() => {
     // read after mount: Notification doesn't exist on the server
     const current = "Notification" in window ? Notification.permission : "unsupported";
-    queueMicrotask(() => setPermission(current));
+    const ios = needsHomeScreen();
+    queueMicrotask(() => {
+      setPermission(current);
+      setHomeScreen(ios);
+    });
   }, []);
 
+  // iPhone Safari: push only works from the home-screen app, so say how to get there
+  if (homeScreen) {
+    return (
+      <p className="flex items-start gap-3 rounded-xl border border-brand-200 bg-brand-50 p-3 text-sm">
+        <BellRing className="mt-0.5 size-5 shrink-0 text-brand-600" />
+        <span>
+          <span className="block font-semibold">Mau notifikasi di iPhone?</span>
+          <span className="text-xs text-muted">
+            Ketuk tombol Bagikan lalu &quot;Tambah ke Layar Utama&quot;. Buka CU Foods dari ikon itu, lalu
+            aktifkan notifikasi di sini.
+          </span>
+        </span>
+      </p>
+    );
+  }
   if (permission !== "default") return null;
   return (
     <button
       type="button"
-      onClick={async () => setPermission(await Notification.requestPermission())}
+      onClick={async () => setPermission(await enablePush())}
       className="flex w-full items-center gap-3 rounded-xl border border-brand-200 bg-brand-50 p-3 text-left text-sm hover:border-brand-500"
     >
       <BellRing className="size-5 shrink-0 text-brand-600" />
       <span>
         <span className="block font-semibold">Aktifkan notifikasi pesanan</span>
         <span className="text-xs text-muted">
-          Dapat kabar saat makananmu siap, walau tab ini tidak sedang dibuka.
+          Dapat kabar saat pesananmu diterima atau siap, walau situsnya sedang ditutup.
         </span>
       </span>
     </button>

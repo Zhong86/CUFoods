@@ -1,8 +1,9 @@
 import { Suspense } from "react";
 import Link from "next/link";
-import { KeyRound, LogOut, Store } from "lucide-react";
-import { logout } from "@/app/auth/actions";
+import { KeyRound, Store } from "lucide-react";
+import { LogoutButton } from "@/components/auth/logout-button";
 import { ProfileForm } from "@/components/auth/profile-form";
+import { PushSettings } from "@/components/push-settings";
 import { requireUser } from "@/lib/auth";
 
 export default function AccountPage({ searchParams }: PageProps<"/account">) {
@@ -53,18 +54,13 @@ async function Account({ searchParams }: Pick<PageProps<"/account">, "searchPara
         </Link>
       )}
 
+      <PushSettings />
+
       <section className="card divide-y divide-line">
         <Link href="/account/reset-password" className="flex items-center gap-3 p-4 text-sm hover:bg-brand-50">
           <KeyRound className="size-4" /> Ubah kata sandi
         </Link>
-        <form action={logout}>
-          <button
-            type="submit"
-            className="flex w-full items-center gap-3 p-4 text-sm text-red-600 hover:bg-red-50"
-          >
-            <LogOut className="size-4" /> Keluar
-          </button>
-        </form>
+        <LogoutButton className="flex w-full items-center gap-3 p-4 text-sm text-red-600 hover:bg-red-50 disabled:opacity-60" />
       </section>
     </>
   );

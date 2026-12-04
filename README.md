@@ -32,6 +32,25 @@ The UI currently runs on mock data (`src/lib/mock-data.ts`), so it works without
 5. Make yourself an admin after signing up:
    `update public.profiles set role = 'admin' where id = (select id from auth.users where email = 'you@example.com');`
 
+### Push notifications (one time, after deploying)
+
+Order alerts reach students and tenants even with the site closed (web push). On iPhone
+this needs iOS 16.4+ and the site added to the Home Screen.
+
+1. Run `supabase/migrations/20261204000000_web_push.sql` (it also enables `pg_net`).
+2. Set `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `PUSH_WEBHOOK_SECRET` and
+   `SUPABASE_SERVICE_ROLE_KEY` in the app's environment (`.env` locally, Vercel in production).
+3. Tell the database where to send order changes (SQL Editor). The URL must be reachable from
+   the internet, so use the deployed site (or an ngrok URL while testing locally):
+   ```sql
+   insert into private.push_webhook (url, secret)
+   values ('https://your-site.example/api/push', '<PUSH_WEBHOOK_SECRET>')
+   on conflict (only_row) do update set url = excluded.url, secret = excluded.secret;
+   ```
+
+Users turn it on with "Aktifkan notifikasi" (students on Pesanan saya, tenants in the dashboard
+alert bar).
+
 ### Test data (development only)
 
 `supabase/seed.sql` creates test accounts (admin, 5 tenants, 2 students), five shops

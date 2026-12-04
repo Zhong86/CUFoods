@@ -541,4 +541,22 @@ select pg_temp.check('its files are returned for removal, and only its files',
 select pg_temp.check('the owner keeps their account',
   exists (select 1 from public.profiles p join auth.users u on u.id = p.id where u.email = 'bake@cufoods.test'));
 
+\echo '-- web push'
+select pg_temp.act_as('andi@cufoods.test');
+set role authenticated;
+select public.save_push_subscription('https://push.example.test/abc', 'p256dh-key', 'auth-key');
+select pg_temp.check('a student saves this browser for push', (select count(*) from public.push_subscriptions) = 1);
+select pg_temp.fails_with('push settings are not readable through the API',
+  $$select * from private.push_webhook$$, 'permission denied');
+reset role;
+select pg_temp.act_as('sari@cufoods.test');
+set role authenticated;
+select pg_temp.check('another account does not see that browser', (select count(*) from public.push_subscriptions) = 0);
+select public.save_push_subscription('https://push.example.test/abc', 'p256dh-key-2', 'auth-key-2');
+select pg_temp.check('signing in as someone else moves the browser to them',
+  (select count(*) from public.push_subscriptions) = 1);
+select public.forget_push_subscription('https://push.example.test/abc');
+select pg_temp.check('signing out forgets the browser', (select count(*) from public.push_subscriptions) = 0);
+reset role;
+
 \echo 'all checks passed'

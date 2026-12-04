@@ -4,8 +4,9 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import clsx from "clsx";
 import { Bell, BellOff, Volume2, VolumeX, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { tenantMessages, type OrderMessage } from "@/lib/order-messages";
+import { enablePush, showLocalNotification } from "@/lib/push-client";
 import {
-  TIME_ZONE,
   WEEKDAYS,
   formatSlot,
   minutesInJakarta,
@@ -42,11 +43,6 @@ interface Toast {
 
 const SOUND_KEY = "cufoods:alert-sound";
 // pre-orders arrive for a later day
-const dayFormat = new Intl.DateTimeFormat("id-ID", {
-  timeZone: TIME_ZONE,
-  day: "numeric",
-  month: "short",
-});
 const REMINDER_LEAD = 15; // minutes before opening/closing
 
 /**
@@ -108,17 +104,16 @@ export function TenantAlerts({ shop }: { shop: AlertShop }) {
     setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 10_000);
 
     if (withSound && soundOn && audio.current) chime(audio.current);
-    if (permission === "granted") {
-      new Notification(title, { body, icon: "/icon.png", tag: `${title}-${body}` });
-    }
+    // tagged like the web push for the same event, so the two never show twice
+    if (permission === "granted") void showLocalNotification({ title, body }, "/dashboard");
   });
 
+  const announce = useEffectEvent((message: OrderMessage, withSound: boolean) =>
+    notify(message.title, message.body, withSound),
+  );
+
   const onNewOrder = useEffectEvent((row: { order_no: number; slot_at: string }) => {
-    const at = new Date(row.slot_at);
-    const slot = formatSlot(minutesInJakarta(at));
-    const when =
-      todayInJakarta(at) === todayInJakarta() ? `pukul ${slot}` : `${dayFormat.format(at)} ${slot}`;
-    notify(`Pesanan baru #${row.order_no}`, `Untuk ${when}. Terima dalam 15 menit sebelum slot.`, true);
+    announce(tenantMessages.newOrder(row.order_no, row.slot_at), true);
     if (document.visibilityState !== "visible") {
       unseen.current += 1;
       document.title = `(${unseen.current}) ${document.title.replace(/^\(\d+\) /, "")}`;
@@ -131,19 +126,9 @@ export function TenantAlerts({ shop }: { shop: AlertShop }) {
   const onOrderChange = useEffectEvent((row: ChangedOrder) => {
     const fresh = (at: string | null) => at !== null && Date.now() - new Date(at).getTime() < 60_000;
     const once = (key: string) => !seen.current.has(key) && Boolean(seen.current.add(key));
-    if (fresh(row.paid_at) && once(`paid:${row.id}:${row.paid_at}`)) {
-      notify(
-        `Bukti bayar masuk #${row.order_no}`,
-        "Cek buktinya di Dasbor dan cocokkan dengan mutasi rekening/e-wallet.",
-        true,
-      );
-    }
-    if (fresh(row.received_at) && once(`received:${row.id}`)) {
-      notify(`Pesanan #${row.order_no} sudah diterima`, "Pelanggan mengonfirmasi pesanannya sampai.", false);
-    }
-    if (fresh(row.issue_reported_at) && once(`issue:${row.id}`)) {
-      notify(`Laporan untuk #${row.order_no}`, "Pelanggan melaporkan masalah. Cek di Dasbor.", true);
-    }
+    if (fresh(row.paid_at) && once(`paid:${row.id}:${row.paid_at}`)) announce(tenantMessages.paid(row.order_no), true);
+    if (fresh(row.received_at) && once(`received:${row.id}`)) announce(tenantMessages.received(row.order_no), false);
+    if (fresh(row.issue_reported_at) && once(`issue:${row.id}`)) announce(tenantMessages.issue(row.order_no), true);
   });
 
   // new orders and student actions for this shop (Realtime, RLS-checked)
@@ -205,8 +190,8 @@ export function TenantAlerts({ shop }: { shop: AlertShop }) {
   }, []);
 
   async function enableNotifications() {
-    if (!("Notification" in window)) return;
-    setPermission(await Notification.requestPermission());
+    // also subscribes this browser to web push: alerts arrive with the dashboard closed
+    setPermission(await enablePush());
     audio.current ??= new AudioContext();
     void audio.current.resume();
   }

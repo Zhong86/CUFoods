@@ -4,6 +4,7 @@ import { CartOwner } from "./cart-provider";
 import { Logo } from "./logo";
 import { NavContent } from "./nav-content";
 import { OrderNotifier } from "./order-notifier";
+import { PushSync } from "./push-sync";
 
 export function Navbar() {
   return (
@@ -24,6 +25,7 @@ async function RoleNav() {
   return (
     <>
       <CartOwner userId={user?.id ?? null} />
+      {user && <PushSync userId={user.id} />}
       <NavContent
         user={user && { name: user.fullName ?? "", email: user.email, role: user.role }}
       />
