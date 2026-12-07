@@ -19,6 +19,31 @@ export function offeredFulfillments(
   });
 }
 
+/** The delivery fee for an order of this many portions (place_order computes the same). */
+export function deliveryFeeFor(
+  tenant: Pick<Tenant, "delivery_fee" | "free_delivery_min_items">,
+  portions: number,
+): number {
+  const free = tenant.free_delivery_min_items > 0 && portions >= tenant.free_delivery_min_items;
+  return free ? 0 : tenant.delivery_fee;
+}
+
+/** Minutes between choosable times when the shop has no order cycle. */
+export const FREE_TIME_STEP = 5;
+
+/**
+ * Without an order cycle: the earliest time a student can pick today (at least the prep
+ * time from now, rounded up to FREE_TIME_STEP), or null when it's past closing.
+ */
+export function earliestFreeTime(
+  tenant: Pick<Tenant, "open_time" | "close_time" | "lead_time_minutes">,
+  nowMinutes: number,
+): number | null {
+  const ready = Math.ceil((nowMinutes + tenant.lead_time_minutes) / FREE_TIME_STEP) * FREE_TIME_STEP;
+  const earliest = Math.max(timeToMinutes(tenant.open_time), ready);
+  return earliest < timeToMinutes(tenant.close_time) ? earliest : null;
+}
+
 /** "14:30" -> 870 */
 export function timeToMinutes(time: string): number {
   const [h, m] = time.split(":").map(Number);

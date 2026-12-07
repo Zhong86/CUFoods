@@ -31,12 +31,12 @@ export async function getTodayBookings(tenantId: string): Promise<Record<number,
   return counts;
 }
 
-/** Portions sold in the shop's current pre-order (0 without one). */
-export async function getPoSold(tenantId: string): Promise<number> {
+/** Portions sold of each of the shop's PO items for their current pickup date, by item id. */
+export async function getPoSold(tenantId: string): Promise<Record<string, number>> {
   const supabase = await createClient();
   const { data } = await supabase.rpc("po_sold", { p_tenant_id: tenantId });
-  // null too on a database without the pre-order migration
-  return typeof data === "number" ? data : 0;
+  const rows = Array.isArray(data) ? (data as { menu_item_id: string; sold: number }[]) : [];
+  return Object.fromEntries(rows.map((r) => [r.menu_item_id, r.sold]));
 }
 
 export interface TenantWithOwner extends Tenant {

@@ -7,6 +7,7 @@ import type { MenuItem } from "@/lib/types";
 import { createClient } from "@/lib/supabase/client";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { fetchShop, useCart, type CartLine } from "@/components/cart-provider";
+import { orderKind } from "@/lib/pre-order";
 
 /**
  * "Pesan lagi": put a past order's items back in the cart at today's prices and go to
@@ -54,7 +55,11 @@ export function ReorderButton({
         setError("Menu dari pesanan ini sudah tidak tersedia.");
         return;
       }
-      cart.fill(tenant, lines);
+      // a menu may have become (or stopped being) a pre-order since: one kind per order
+      cart.fill(
+        tenant,
+        lines.filter((l) => orderKind(l.item) === orderKind(lines[0].item)),
+      );
       router.push("/checkout");
     });
   }

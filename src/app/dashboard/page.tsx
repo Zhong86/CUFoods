@@ -10,7 +10,14 @@ import { shopStatus } from "@/components/tenant/shop-status";
 import { TenantTour } from "@/components/tenant/tenant-tour";
 import { requireRole } from "@/lib/auth";
 import { formatPrice } from "@/lib/format";
-import { PAYMENT_LABEL, acceptDeadline, countsAsIncome, isActive } from "@/lib/order-status";
+import {
+  PAYMENT_LABEL,
+  acceptDeadline,
+  awaitingPayment,
+  countsAsIncome,
+  isActive,
+  payDeadline,
+} from "@/lib/order-status";
 import { getOpenIssues, getShopOrdersToday, reportDate, type ShopOrder } from "@/lib/orders";
 import { formatSlot, minutesInJakarta, todayInJakarta } from "@/lib/scheduling";
 import { getOwnedTenant } from "@/lib/tenants";
@@ -267,18 +274,33 @@ function ShopOrderCard({ order, showTime }: { order: ShopOrder; showTime?: boole
           <p className="inline-flex items-center gap-1 text-sm text-muted">
             <Icon className="size-4" /> {label}
             {showTime && <> · {formatSlot(minutesInJakarta(new Date(order.slot_at)))}</>}
+            {order.is_pre_order && (
+              <span className="rounded bg-brand-100 px-1.5 text-[11px] font-semibold text-brand-700">
+                PO
+              </span>
+            )}
           </p>
         </div>
         <OrderStatusBadge status={order.status} />
       </div>
 
-      {order.status === "pending" && (
-        <p className="rounded-lg bg-amber-50 px-2 py-1 text-xs text-amber-900">
-          Terima sebelum {deadlineFormat(acceptDeadline(order))}, atau pesanan batal otomatis.
+      {awaitingPayment(order) ? (
+        <p className="rounded-lg bg-zinc-100 px-2 py-1 text-xs text-zinc-700">
+          Menunggu pembayaran pelanggan. Bisa diterima setelah bukti bayar masuk; batal otomatis{" "}
+          {deadlineFormat(payDeadline(order))} jika belum dibayar.
         </p>
+      ) : (
+        order.status === "pending" && (
+          <p className="rounded-lg bg-amber-50 px-2 py-1 text-xs text-amber-900">
+            Terima sebelum {deadlineFormat(acceptDeadline(order))}, atau pesanan batal otomatis.
+          </p>
+        )
       )}
       {order.cancel_reason === "not_accepted" && (
         <p className="text-xs text-muted">Batal otomatis: tidak diterima tepat waktu.</p>
+      )}
+      {order.cancel_reason === "not_paid" && (
+        <p className="text-xs text-muted">Batal otomatis: pre-order tidak dibayar.</p>
       )}
       {order.received_at && <p className="text-xs text-green-700">✅ Pelanggan mengonfirmasi sudah diterima.</p>}
       {order.issue_reported_at && (
@@ -321,7 +343,11 @@ function ShopOrderCard({ order, showTime }: { order: ShopOrder; showTime?: boole
             </a>
           )}
         </div>
-        <OrderActions orderId={order.id} status={order.status} />
+        <OrderActions
+          orderId={order.id}
+          status={order.status}
+          awaitingPayment={awaitingPayment(order)}
+        />
       </div>
     </article>
   );

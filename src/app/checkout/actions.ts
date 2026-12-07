@@ -9,7 +9,7 @@ import { createClient } from "@/lib/supabase/server";
 export interface PlaceOrderInput {
   tenantId: string;
   fulfillment: Fulfillment;
-  /** null for a pre-order: the shop's PO date sets the time */
+  /** null for a pre-order: the items' pickup date sets the time */
   slotMinutes: number | null;
   items: { menuItemId: string; quantity: number }[];
   deliveryAddress: string;
@@ -33,16 +33,26 @@ const FRIENDLIER: Record<string, string> = {
   "This tenant does not accept QRIS": "Toko ini belum menerima QRIS. Pilih bayar tunai.",
   "This tenant does not accept bank transfer": "Toko ini belum menerima transfer. Pilih cara bayar lain.",
   "This tenant is closed today": "Toko ini libur hari ini.",
-  "This pre-order is closed": "Pre-order toko ini sudah ditutup.",
-  "Sold out": "Stok pre-order sudah habis.",
+  "This pre-order is closed": "Pre-order ini sudah ditutup.",
+  "This pre-order is not open yet": "Pre-order ini belum dibuka.",
+  "Pre-orders must be paid online": "Pre-order dibayar online. Pilih QRIS atau transfer.",
+  "Pre-order and regular items must be ordered separately":
+    "Menu pre-order dan menu tetap dipesan terpisah. Periksa keranjangmu.",
+  "Pre-order items must share a pickup date":
+    "Menu pre-order dengan tanggal ambil berbeda dipesan terpisah.",
   "Too many orders, try again later": "Kamu terlalu sering memesan. Tunggu beberapa menit lalu coba lagi.",
   "Too many pending orders":
     "Kamu masih punya 5 pesanan yang menunggu tenant. Tunggu sampai diterima sebelum memesan lagi.",
 };
 
 function translate(message: string) {
+  // "Not enough stock:<left>:<name>", "Sold out:<name>"
   if (message.startsWith("Not enough stock:")) {
-    return `Stok pre-order tinggal ${message.split(":")[1]} porsi. Kurangi jumlah pesananmu.`;
+    const [, left, ...name] = message.split(":");
+    return `Stok ${name.join(":")} tinggal ${left} porsi. Kurangi jumlah pesananmu.`;
+  }
+  if (message.startsWith("Sold out:")) {
+    return `Stok ${message.slice("Sold out:".length)} sudah habis.`;
   }
   if (message.startsWith("This tenant does not offer")) {
     return "Toko ini tidak menyediakan pilihan pesanan tersebut.";
@@ -80,7 +90,7 @@ export async function placeOrder(
   const { data, error } = await supabase.rpc("place_order", {
     p_tenant_id: input.tenantId,
     p_fulfillment: input.fulfillment,
-    // a cycle shop rejects a missing slot; a PO shop ignores it
+    // regular items need the slot; PO items ignore it
     p_slot_at: input.slotMinutes === null ? null : slotToIso(input.slotMinutes),
     p_items: input.items.map((i) => ({ menu_item_id: i.menuItemId, quantity: i.quantity })),
     p_delivery_address: input.deliveryAddress.trim().slice(0, 200) || null,

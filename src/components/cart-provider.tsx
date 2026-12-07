@@ -11,14 +11,16 @@ import {
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import type { Fulfillment, MenuItem, Tenant } from "@/lib/types";
-import { todayInJakarta } from "@/lib/scheduling";
+import { deliveryFeeFor, todayInJakarta } from "@/lib/scheduling";
+import { orderKind } from "@/lib/pre-order";
 
 export interface CartLine {
   item: MenuItem;
   quantity: number;
 }
 
-// A cart belongs to one tenant; adding from another tenant starts a new cart.
+// A cart belongs to one tenant and one kind of order (regular, or PO items for one pickup
+// date); adding from another tenant or kind starts a new cart.
 interface CartState {
   tenant: Tenant | null;
   lines: CartLine[];
@@ -66,9 +68,8 @@ const TENANT_DEFAULTS: Partial<Tenant> = {
   latitude: null,
   longitude: null,
   contact_phone: null,
-  order_mode: "cycle",
-  po_stock: null,
-  po_date: null,
+  uses_slots: true,
+  free_delivery_min_items: 0,
 };
 
 // Slots are same-day only, so a slot saved on an earlier day is dropped.
@@ -287,23 +288,27 @@ export function CartProvider({ children }: { children: ReactNode }) {
       prev.tenant?.id === tenant.id ? { ...prev, tenant } : { ...EMPTY, tenant };
 
     const subtotal = state.lines.reduce((sum, l) => sum + l.item.price * l.quantity, 0);
+    const itemCount = state.lines.reduce((n, l) => n + l.quantity, 0);
     const deliveryFee =
-      state.fulfillment === "delivery" && state.tenant ? state.tenant.delivery_fee : 0;
+      state.fulfillment === "delivery" && state.tenant
+        ? deliveryFeeFor(state.tenant, itemCount)
+        : 0;
 
     return {
       ...state,
       ready,
-      itemCount: state.lines.reduce((n, l) => n + l.quantity, 0),
+      itemCount,
       subtotal,
       deliveryFee,
       total: subtotal + deliveryFee,
       add: (tenant, item) =>
         setState((prev) => {
           const next = forTenant(prev, tenant);
-          const existing = next.lines.find((l) => l.item.id === item.id);
+          const kept = next.lines.filter((l) => orderKind(l.item) === orderKind(item));
+          const existing = kept.find((l) => l.item.id === item.id);
           const lines = existing
-            ? next.lines.map((l) => (l === existing ? { ...l, quantity: l.quantity + 1 } : l))
-            : [...next.lines, { item, quantity: 1 }];
+            ? kept.map((l) => (l === existing ? { ...l, quantity: l.quantity + 1 } : l))
+            : [...kept, { item, quantity: 1 }];
           return { ...next, lines };
         }),
       setQuantity: (itemId, quantity) =>

@@ -5,6 +5,7 @@ import clsx from "clsx";
 import { Minus, Plus } from "lucide-react";
 import type { Tenant } from "@/lib/types";
 import { formatPrice } from "@/lib/format";
+import { isPoItem } from "@/lib/pre-order";
 import { useCart } from "./cart-provider";
 
 /**
@@ -71,8 +72,8 @@ export function OrderPanel({ tenant }: { tenant: Tenant }) {
       </Link>
       {lines.length > 0 && (
         <p className="mt-2 text-center text-xs text-muted">
-          {tenant.order_mode === "po"
-            ? "Pilih ambil/antar di halaman checkout."
+          {isPoItem(lines[0].item)
+            ? "Pre-order: pilih ambil/antar dan bayar di halaman checkout."
             : "Pilih ambil/antar dan jam di halaman checkout."}
         </p>
       )}

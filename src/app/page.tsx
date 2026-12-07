@@ -28,7 +28,6 @@ export default async function HomePage() {
               Tenant pilihan
             </span>
             <h1 className="text-2xl font-bold">{featured.tenant.name}</h1>
-            <p className="text-muted">{featured.tenant.cuisine}</p>
             <p className="font-medium text-brand-600">{priceRange(featured.prices)}</p>
             <StarRating rating={featured.tenant.rating} count={featured.tenant.review_count} />
             <OpenBadge tenant={featured.tenant} className="text-sm text-muted" />

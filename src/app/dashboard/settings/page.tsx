@@ -7,7 +7,6 @@ import { ShopStatus } from "@/components/tenant/shop-status";
 import { requireRole } from "@/lib/auth";
 import {
   getOwnedTenant,
-  getPoSold,
   getSlotQuotas,
   getTodayBookings,
   getUnfinishedByOption,
@@ -26,11 +25,10 @@ async function ShopSettings() {
   const tenant = await getOwnedTenant(user.id);
   if (!tenant) redirect("/dashboard/setup");
 
-  const [bookings, quotas, inUse, poSold] = await Promise.all([
+  const [bookings, quotas, inUse] = await Promise.all([
     getTodayBookings(tenant.id),
     getSlotQuotas(tenant.id),
     getUnfinishedByOption(tenant.id),
-    getPoSold(tenant.id),
   ]);
 
   return (
@@ -42,20 +40,13 @@ async function ShopSettings() {
 
       <ShopStatus tenant={tenant} />
 
-      <TenantSettings
-        initial={tenant}
-        bookings={bookings}
-        quotas={quotas}
-        inUse={inUse}
-        poSold={poSold}
-      />
+      <TenantSettings initial={tenant} bookings={bookings} quotas={quotas} inUse={inUse} />
 
       <div className="grid items-start gap-6 lg:grid-cols-[1fr_340px]">
         <ShopProfileForm
           initial={{
             name: tenant.name,
             slug: tenant.slug,
-            cuisine: tenant.cuisine,
             location: tenant.location,
             description: tenant.description,
             address: tenant.address,

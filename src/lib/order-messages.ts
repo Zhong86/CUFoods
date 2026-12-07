@@ -66,7 +66,9 @@ export function studentMessage(e: OrderEvent, shop: string, where: string): Orde
         body:
           e.cancel_reason === "not_accepted"
             ? `${shop} tidak menerima pesanan tepat waktu.`
-            : `${shop} membatalkan pesananmu.`,
+            : e.cancel_reason === "not_paid"
+              ? "Pre-order belum dibayar dalam 30 menit."
+              : `${shop} membatalkan pesananmu.`,
       };
     case "unclaimed":
       return { tone: "bad", title: `Pesanan${no} tidak diambil`, body: `Hubungi ${shop} jika ada kendala.` };

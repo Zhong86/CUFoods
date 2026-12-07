@@ -36,6 +36,21 @@ export const PROGRESS: OrderStatus[] = ["pending", "confirmed", "ready", "comple
 /** Pending orders must be accepted this long before their slot (expire_unaccepted_orders). */
 export const ACCEPT_BEFORE_MINUTES = 15;
 
+/** Unpaid pre-orders cancel themselves this long after they were placed (expire_unaccepted_orders). */
+export const PAY_WITHIN_MINUTES = 30;
+
+/** A pre-order is paid before the shop can accept it (set_order_status). */
+export function awaitingPayment(order: Pick<Order, "is_pre_order" | "status" | "paid_at">) {
+  return order.is_pre_order && order.status === "pending" && order.paid_at === null;
+}
+
+/** When an unpaid pre-order is cancelled automatically. */
+export function payDeadline(order: Pick<Order, "slot_at" | "created_at">): Date {
+  const afterPlaced = new Date(order.created_at).getTime() + PAY_WITHIN_MINUTES * 60_000;
+  const beforeSlot = new Date(order.slot_at).getTime() - ACCEPT_BEFORE_MINUTES * 60_000;
+  return new Date(Math.min(afterPlaced, beforeSlot));
+}
+
 /** When a pending order is cancelled automatically if the tenant hasn't accepted it. */
 export function acceptDeadline(order: Pick<Order, "slot_at" | "created_at">): Date {
   const beforeSlot = new Date(order.slot_at).getTime() - ACCEPT_BEFORE_MINUTES * 60_000;

@@ -1,7 +1,7 @@
 // Parses and validates tenant forms. Mirrors the CHECK constraints on public.tenants,
 // so users get a friendly message instead of a database error.
 import type { Tenant } from "./types";
-import { timeToMinutes, todayInJakarta } from "./scheduling";
+import { timeToMinutes } from "./scheduling";
 
 export const SLOT_INTERVALS = [10, 15, 20, 30, 45, 60] as const;
 
@@ -11,7 +11,6 @@ export type ShopProfile = Pick<
   Tenant,
   | "name"
   | "slug"
-  | "cuisine"
   | "location"
   | "description"
   | "address"
@@ -24,6 +23,7 @@ export type ShopSettings = Pick<
   Tenant,
   | "open_time"
   | "close_time"
+  | "uses_slots"
   | "slot_interval_minutes"
   | "slot_quota"
   | "lead_time_minutes"
@@ -31,10 +31,8 @@ export type ShopSettings = Pick<
   | "offers_pickup"
   | "offers_delivery"
   | "delivery_fee"
+  | "free_delivery_min_items"
   | "closed_weekdays"
-  | "order_mode"
-  | "po_stock"
-  | "po_date"
 >;
 
 export function slugify(name: string): string {
@@ -73,7 +71,6 @@ export function parseShopProfile(fd: FormData): Result<ShopProfile> {
     data: {
       name,
       slug,
-      cuisine: text(fd, "cuisine").slice(0, 60),
       location: text(fd, "location").slice(0, 120) || null,
       description: text(fd, "description").slice(0, 500) || null,
       address: text(fd, "address").slice(0, 300) || null,
@@ -91,7 +88,6 @@ export function profileFromValues(values: Record<string, string> | undefined): P
   return {
     name: values.name,
     slug: values.slug,
-    cuisine: values.cuisine,
     location: values.location || null,
     description: values.description || null,
     address: values.address || null,
@@ -101,13 +97,11 @@ export function profileFromValues(values: Record<string, string> | undefined): P
   };
 }
 
-export const MAX_PO_STOCK = 5000;
-
 export function parseShopSettings(fd: FormData): Result<ShopSettings> {
-  const isPo = text(fd, "order_mode") === "po";
   const data: ShopSettings = {
     open_time: text(fd, "open_time"),
     close_time: text(fd, "close_time"),
+    uses_slots: bool(fd, "uses_slots"),
     slot_interval_minutes: int(fd, "slot_interval_minutes"),
     slot_quota: int(fd, "slot_quota"),
     lead_time_minutes: int(fd, "lead_time_minutes"),
@@ -115,6 +109,7 @@ export function parseShopSettings(fd: FormData): Result<ShopSettings> {
     offers_pickup: bool(fd, "offers_pickup"),
     offers_delivery: bool(fd, "offers_delivery"),
     delivery_fee: int(fd, "delivery_fee") || 0,
+    free_delivery_min_items: int(fd, "free_delivery_min_items") || 0,
     // hidden input holds "0,6"
     closed_weekdays: [
       ...new Set(
@@ -125,10 +120,6 @@ export function parseShopSettings(fd: FormData): Result<ShopSettings> {
           .filter((d) => Number.isInteger(d) && d >= 0 && d <= 6),
       ),
     ].sort(),
-    order_mode: isPo ? "po" : "cycle",
-    // kept when switching back to cycle, so the next PO starts from the last one
-    po_stock: int(fd, "po_stock") || null,
-    po_date: /^\d{4}-\d{2}-\d{2}$/.test(text(fd, "po_date")) ? text(fd, "po_date") : null,
   };
 
   const timeOk = (t: string) => /^\d{2}:\d{2}$/.test(t);
@@ -145,31 +136,29 @@ export function parseShopSettings(fd: FormData): Result<ShopSettings> {
     return { ok: false, error: "Maks. pesanan per slot harus 1–500." };
   }
   if (!(data.lead_time_minutes >= 0 && data.lead_time_minutes <= 720)) {
-    return { ok: false, error: "Waktu siap harus 0–720 menit." };
+    return { ok: false, error: "Waktu persiapan minimal harus 0–720 menit." };
   }
   if (!data.offers_dine_in && !data.offers_pickup && !data.offers_delivery) {
     return { ok: false, error: "Pilih minimal satu pilihan pesanan." };
   }
   if (data.delivery_fee < 0) return { ok: false, error: "Ongkos antar tidak boleh negatif." };
+  // only matters for shops that deliver; otherwise it is left at "never free"
+  if (!(data.free_delivery_min_items >= 0 && data.free_delivery_min_items <= 100)) {
+    if (data.offers_delivery) {
+      return { ok: false, error: "Gratis ongkir harus 0–100 porsi (0 berarti tidak ada)." };
+    }
+    data.free_delivery_min_items = 0;
+  }
   if (data.closed_weekdays.length >= 7) {
     return { ok: false, error: "Toko harus buka minimal satu hari dalam seminggu." };
   }
-  if (isPo) {
-    if (!(data.po_stock !== null && data.po_stock >= 1 && data.po_stock <= MAX_PO_STOCK)) {
-      return { ok: false, error: `Total stok PO harus 1–${MAX_PO_STOCK} porsi.` };
-    }
-    if (!data.po_date) return { ok: false, error: "Pilih tanggal ambil PO." };
-    if (data.po_date < todayInJakarta()) {
-      return { ok: false, error: "Tanggal ambil PO tidak boleh sebelum hari ini." };
-    }
-  }
-
   return { ok: true, data };
 }
 
 const SETTINGS_KEYS = [
   "open_time",
   "close_time",
+  "uses_slots",
   "slot_interval_minutes",
   "slot_quota",
   "lead_time_minutes",
@@ -177,10 +166,8 @@ const SETTINGS_KEYS = [
   "offers_pickup",
   "offers_delivery",
   "delivery_fee",
+  "free_delivery_min_items",
   "closed_weekdays",
-  "order_mode",
-  "po_stock",
-  "po_date",
 ] as const satisfies readonly (keyof ShopSettings)[];
 
 export function pickSettings(tenant: ShopSettings): ShopSettings {

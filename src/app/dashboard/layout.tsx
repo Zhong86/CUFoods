@@ -1,6 +1,5 @@
 import { Suspense } from "react";
 import { TenantAlerts } from "@/components/tenant/tenant-alerts";
-import { formatPoPickup, isPreOrder } from "@/lib/pre-order";
 import { getCurrentUser } from "@/lib/auth";
 import { getOwnedTenant } from "@/lib/tenants";
 
@@ -30,7 +29,6 @@ async function Alerts() {
         openTime: tenant.open_time,
         closeTime: tenant.close_time,
         closedWeekdays: tenant.closed_weekdays,
-        preOrder: isPreOrder(tenant) ? formatPoPickup(tenant) : null,
       }}
     />
   );

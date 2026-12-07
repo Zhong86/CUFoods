@@ -19,9 +19,9 @@ export function translateGuardError(message: string): string {
     case "QUOTA_BELOW_BOOKED":
       return `Slot ${first} sudah dipesan ${second} kali, jadi batasnya tidak bisa kurang dari ${second}.`;
     case "PO_IN_USE":
-      return `Tanggal atau jam ambil PO belum bisa diubah: masih ada ${second} pesanan untuk ${first} yang belum selesai.`;
+      return `Tanggal ambil PO belum bisa diubah: masih ada ${second} pesanan untuk ${first} yang belum selesai.`;
     case "STOCK_BELOW_SOLD":
-      return `Sudah terjual ${first} porsi, jadi total stok tidak bisa kurang dari ${first}.`;
+      return `Sudah terjual ${first} porsi, jadi stok tidak bisa kurang dari ${first}.`;
     default:
       return message;
   }

@@ -4,9 +4,8 @@ import { MapPin, Navigation } from "lucide-react";
 import { ShopMap } from "@/components/map";
 import { googleMapsUrl } from "@/lib/geocode";
 import { FoodImage } from "@/components/food-image";
-import { MenuItemCard } from "@/components/menu-item-card";
 import { OrderPanel } from "@/components/order-panel";
-import { ShopPreOrder } from "@/components/pre-order-info";
+import { ShopMenu } from "@/components/shop-menu";
 import { StarRating } from "@/components/star-rating";
 import { getShop, listReviews, listShopSlugs } from "@/lib/catalog";
 import { OpenBadge } from "@/components/open-badge";
@@ -54,7 +53,6 @@ async function TenantContent({ params }: Pick<PageProps<"/tenants/[slug]">, "par
           />
           <div className="absolute inset-0 flex flex-col justify-end bg-gradient-to-t from-black/70 via-black/20 to-transparent p-5 text-white">
             <h1 className="text-2xl font-bold sm:text-3xl">{tenant.name}</h1>
-            <p className="text-sm opacity-90">{tenant.cuisine}</p>
             <OpenBadge tenant={tenant} className="mt-1 text-sm font-medium" />
             <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
               <StarRating rating={tenant.rating} count={tenant.review_count} />
@@ -71,18 +69,7 @@ async function TenantContent({ params }: Pick<PageProps<"/tenants/[slug]">, "par
 
         {tenant.description && <p className="text-muted">{tenant.description}</p>}
 
-        <ShopPreOrder tenant={tenant} />
-
-        {menu.length === 0 && (
-          <p className="card p-6 text-center text-sm text-muted">
-            Toko ini belum menambahkan menu.
-          </p>
-        )}
-        <div className="grid gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-3">
-          {menu.map((item) => (
-            <MenuItemCard key={item.id} tenant={tenant} item={item} />
-          ))}
-        </div>
+        <ShopMenu tenant={tenant} menu={menu} />
 
         <ShopReviews rating={tenant.rating} count={tenant.review_count} reviews={reviews} />
 

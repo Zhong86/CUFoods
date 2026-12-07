@@ -6,8 +6,8 @@ export type Fulfillment = "dine_in" | "pickup" | "delivery";
 
 export type PaymentMethod = "cash" | "qris" | "transfer";
 
-/** cycle: same-day slots every few minutes; po: limited stock collected on one date */
-export type OrderMode = "cycle" | "po";
+/** regular: ordered for a same-day slot; po: ordered within a window, collected on one date */
+export type MenuType = "regular" | "po";
 
 export type OrderStatus =
   | "pending"
@@ -44,13 +44,18 @@ export interface Tenant {
   // "HH:MM" in Asia/Jakarta local time
   open_time: string;
   close_time: string;
+  /** order cycle on: students pick one of the slots (each with a quota); off: any time */
+  uses_slots: boolean;
   slot_interval_minutes: number;
   slot_quota: number;
+  /** minimum prep time: the earliest pickup is this many minutes from now */
   lead_time_minutes: number;
   offers_dine_in: boolean;
   offers_pickup: boolean;
   offers_delivery: boolean;
   delivery_fee: number;
+  /** delivery is free from this many portions in one order; 0: never */
+  free_delivery_min_items: number;
   is_active: boolean;
   is_approved: boolean;
   /** static QRIS image the shop accepts payment with, if any */
@@ -63,11 +68,6 @@ export interface Tenant {
   contact_phone: string | null;
   /** weekly closing days, 0 = Sunday … 6 = Saturday */
   closed_weekdays: number[];
-  order_mode: OrderMode;
-  /** PO only: portions on sale, all menu items together */
-  po_stock: number | null;
-  /** PO only: "YYYY-MM-DD" (WIB) students collect, during open_time–close_time */
-  po_date: string | null;
 }
 
 export interface MenuItem {
@@ -78,6 +78,14 @@ export interface MenuItem {
   price: number;
   image_url: string | null;
   is_available: boolean;
+  menu_type: MenuType;
+  /** PO only: orders are accepted from po_opens_at until po_closes_at */
+  po_opens_at: string | null;
+  po_closes_at: string | null;
+  /** PO only: "YYYY-MM-DD" (WIB) students collect, during the shop's open_time–close_time */
+  po_pickup_date: string | null;
+  /** PO only: portions on sale for that pickup date; null = no limit */
+  po_stock: number | null;
 }
 
 export interface Order {
@@ -94,6 +102,8 @@ export interface Order {
   delivery_address: string | null;
   notes: string | null;
   payment_method: PaymentMethod;
+  /** made of PO items: paid before the shop accepts it, collected on the items' pickup date */
+  is_pre_order: boolean;
   /** when the student uploaded their payment proof (QRIS / transfer; checked by the shop) */
   paid_at: string | null;
   /** "<order id>/<file>" in the private payment-proofs bucket */
@@ -101,7 +111,7 @@ export interface Order {
   /** number shown at the counter; restarts at 1 every day per shop */
   order_no: number;
   order_date: string;
-  /** set when the system cancelled it: "not_accepted" */
+  /** set when the system cancelled it: "not_accepted", or "not_paid" (an unpaid pre-order) */
   cancel_reason: string | null;
   created_at: string;
   /** when it became completed or unclaimed; a problem can be reported for 24 hours after */

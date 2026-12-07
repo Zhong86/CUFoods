@@ -58,12 +58,15 @@ function TenantRow({ tenant }: { tenant: TenantWithOwner }) {
           )}
         </p>
         <p className="text-sm text-muted">
-          {[tenant.cuisine, tenant.location].filter(Boolean).join(" · ") || "Belum ada detail"}
+          {tenant.location || "Belum ada detail"}
         </p>
         <p className="mt-1 text-xs text-muted">
           Pemilik: {tenant.owner?.full_name ?? "Tidak diketahui"}
-          {tenant.owner?.phone && ` · ${tenant.owner.phone}`} · {options} · tiap{" "}
-          {tenant.slot_interval_minutes} menit, maks. {tenant.slot_quota}/slot ·{" "}
+          {tenant.owner?.phone && ` · ${tenant.owner.phone}`} · {options} ·{" "}
+          {tenant.uses_slots
+            ? `tiap ${tenant.slot_interval_minutes} menit, maks. ${tenant.slot_quota}/slot`
+            : "jam bebas"}{" "}
+          ·{" "}
           {tenant.open_time}–{tenant.close_time}
         </p>
         {tenant.description && <p className="mt-1 text-sm">{tenant.description}</p>}

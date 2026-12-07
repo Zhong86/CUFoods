@@ -6,6 +6,7 @@ import { CATALOG_TAG } from "@/lib/catalog";
 import type { FormState } from "@/app/auth/actions";
 import { getCurrentUser } from "@/lib/auth";
 import { parseMenuItem } from "@/lib/menu-form";
+import { translateGuardError } from "@/lib/slot-rules";
 import { MENU_BUCKET, storagePathFromUrl } from "@/lib/storage";
 import { createClient } from "@/lib/supabase/server";
 import { getOwnedTenant } from "@/lib/tenants";
@@ -30,8 +31,15 @@ async function removeImage(url: string | null) {
 export async function saveMenuItem(_prev: FormState, fd: FormData): Promise<FormState> {
   const tenant = await requireShop();
   const values = Object.fromEntries([...fd.entries()].map(([k, v]) => [k, String(v)]));
-  const parsed = parseMenuItem(fd, tenant.id);
+  const parsed = parseMenuItem(fd, tenant);
   if (!parsed.ok) return { values, error: parsed.error };
+  // pre-orders are paid before the shop accepts them, so the shop needs an online method
+  if (parsed.data.menu_type === "po" && !tenant.qris_image_url && !tenant.bank_account_number) {
+    return {
+      values,
+      error: "Menu PO dibayar online. Tambahkan QRIS atau rekening bank di Pengaturan dulu.",
+    };
+  }
 
   const supabase = await createClient();
   const id = String(fd.get("id") ?? "");
@@ -50,7 +58,7 @@ export async function saveMenuItem(_prev: FormState, fd: FormData): Promise<Form
       .update(parsed.data)
       .eq("id", id)
       .eq("tenant_id", tenant.id);
-    if (error) return { values, error: error.message };
+    if (error) return { values, error: translateGuardError(error.message) };
     if (existing.image_url !== parsed.data.image_url) await removeImage(existing.image_url);
   } else {
     const { error } = await supabase

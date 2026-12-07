@@ -417,77 +417,131 @@ set role authenticated;
 select pg_temp.check('another account does not see that cart', (select count(*) from public.carts) = 0);
 reset role;
 
-\echo '-- pre-order (PO)'
--- Bake Shop sells 5 portions in total, collected the day after tomorrow
+\echo '-- pre-order (PO) menu items'
+-- one Bake Shop item becomes a PO item: 5 portions, collected the day after tomorrow
 create temp table po_item as
 select id from public.menu_items where tenant_id = 'd0000000-0000-4000-8000-000000000003' and is_available limit 1;
-grant select on po_item to authenticated;
+create temp table regular_item as
+select id from public.menu_items
+where tenant_id = 'd0000000-0000-4000-8000-000000000003' and is_available and id <> (select id from po_item) limit 1;
+grant select on po_item, regular_item to authenticated;
 update public.orders set status = 'cancelled'
 where student_id = (select id from auth.users where email = 'sari@cufoods.test') and status = 'pending';
+update public.orders set created_at = created_at - interval '1 hour'
+where student_id = (select id from auth.users where email = 'sari@cufoods.test');
+update public.tenants set bank_name = 'BCA', bank_account_number = '1234567890', bank_account_holder = 'Dewi Lestari'
+where slug = 'bake-shop';
 select pg_temp.act_as('bake@cufoods.test');
 set role authenticated;
-select pg_temp.fails_with('PO needs a stock and a date',
-  $$update public.tenants set order_mode = 'po' where owner_id = auth.uid()$$, 'tenants_po_complete');
-update public.tenants
-set order_mode = 'po', po_stock = 5, po_date = (now() at time zone 'Asia/Jakarta')::date + 2
-where owner_id = auth.uid();
+select pg_temp.fails_with('a PO item needs a window and a pickup date',
+  $$update public.menu_items set menu_type = 'po' where id = (select id from po_item)$$, 'menu_items_po_complete');
+update public.menu_items
+set menu_type = 'po', po_opens_at = now() - interval '1 hour', po_closes_at = now() + interval '1 day',
+    po_pickup_date = (now() at time zone 'Asia/Jakarta')::date + 2, po_stock = 5
+where id = (select id from po_item);
 reset role;
 select pg_temp.act_as('sari@cufoods.test');
 set role authenticated;
-select public.place_order('d0000000-0000-4000-8000-000000000003', 'pickup', null,
-  jsonb_build_array(jsonb_build_object('menu_item_id', (select id from po_item), 'quantity', 3))) as po_order \gset
-select pg_temp.check('PO order lands on the pickup date at opening time, numbered for that day',
-  (select (o.slot_at at time zone 'Asia/Jakarta') = t.po_date + t.open_time and o.order_date = t.po_date and o.order_no = 1
-   from public.orders o join public.tenants t on t.id = o.tenant_id where o.id = :'po_order'));
-select pg_temp.check('po_sold counts portions', public.po_sold('d0000000-0000-4000-8000-000000000003') = 3);
-select pg_temp.fails_with('cannot order more than the stock left',
-  format($$select public.place_order('d0000000-0000-4000-8000-000000000003', 'pickup', null, %L)$$,
-    jsonb_build_array(jsonb_build_object('menu_item_id', (select id from po_item), 'quantity', 3))),
-  'Not enough stock:2');
-select public.place_order('d0000000-0000-4000-8000-000000000003', 'pickup', null,
-  jsonb_build_array(jsonb_build_object('menu_item_id', (select id from po_item), 'quantity', 2))) \g /dev/null
-select pg_temp.fails_with('sold out once the stock is used up',
+select pg_temp.fails_with('a pre-order is paid online',
   format($$select public.place_order('d0000000-0000-4000-8000-000000000003', 'pickup', null, %L)$$,
     jsonb_build_array(jsonb_build_object('menu_item_id', (select id from po_item), 'quantity', 1))),
-  'Sold out');
+  'paid online');
+select pg_temp.fails_with('PO and regular items are ordered separately',
+  format($$select public.place_order('d0000000-0000-4000-8000-000000000003', 'pickup', null, %L, null, null, 'transfer')$$,
+    jsonb_build_array(jsonb_build_object('menu_item_id', (select id from po_item), 'quantity', 1),
+                      jsonb_build_object('menu_item_id', (select id from regular_item), 'quantity', 1))),
+  'ordered separately');
+select public.place_order('d0000000-0000-4000-8000-000000000003', 'pickup', null,
+  jsonb_build_array(jsonb_build_object('menu_item_id', (select id from po_item), 'quantity', 3)),
+  null, null, 'transfer') as po_order \gset
+select pg_temp.check('PO order lands on the pickup date at opening time, numbered for that day',
+  (select o.is_pre_order and (o.slot_at at time zone 'Asia/Jakarta') = m.po_pickup_date + t.open_time
+          and o.order_date = m.po_pickup_date and o.order_no = 1
+   from public.orders o join public.tenants t on t.id = o.tenant_id, public.menu_items m
+   where o.id = :'po_order' and m.id = (select id from po_item)));
+select pg_temp.check('po_sold counts portions per item',
+  (select sold = 3 from public.po_sold('d0000000-0000-4000-8000-000000000003') where menu_item_id = (select id from po_item)));
+select pg_temp.check('PO orders leave the same-day slot counts alone',
+  not exists (select 1 from public.slot_bookings('d0000000-0000-4000-8000-000000000003', (now() at time zone 'Asia/Jakarta')::date + 2)));
+select pg_temp.fails_with('cannot order more than the stock left',
+  format($$select public.place_order('d0000000-0000-4000-8000-000000000003', 'pickup', null, %L, null, null, 'transfer')$$,
+    jsonb_build_array(jsonb_build_object('menu_item_id', (select id from po_item), 'quantity', 3))),
+  'Not enough stock:2:');
 reset role;
 select pg_temp.act_as('bake@cufoods.test');
 set role authenticated;
-select pg_temp.fails_with('stock cannot drop below what is sold',
-  $$update public.tenants set po_stock = 4 where owner_id = auth.uid()$$, 'STOCK_BELOW_SOLD:5');
-select pg_temp.fails_with('pickup date cannot move while orders wait for it',
-  $$update public.tenants set po_date = po_date + 1 where owner_id = auth.uid()$$, 'PO_IN_USE');
-update public.tenants set po_stock = 8 where owner_id = auth.uid();
+select pg_temp.fails_with('the shop cannot accept an unpaid pre-order',
+  format($$select public.set_order_status(%L, 'confirmed')$$, :'po_order'), 'not paid yet');
 reset role;
--- the PO closes lead_time_minutes before pickup
-update public.orders set status = 'cancelled' where tenant_id = 'd0000000-0000-4000-8000-000000000003' and slot_at > now() + interval '1 day';
-update public.tenants set po_date = (now() at time zone 'Asia/Jakarta')::date - 1 where slug = 'bake-shop';
+select pg_temp.act_as('sari@cufoods.test');
+set role authenticated;
+select public.submit_payment_proof(:'po_order', :'po_order' || '/bukti.webp') \g /dev/null
+select pg_temp.check('a pending pre-order can be paid',
+  (select status = 'pending' and paid_at is not null from public.orders where id = :'po_order'));
+reset role;
+select pg_temp.act_as('bake@cufoods.test');
+set role authenticated;
+select public.set_order_status(:'po_order', 'confirmed') \g /dev/null
+select pg_temp.check('a paid pre-order can be accepted',
+  (select status = 'confirmed' from public.orders where id = :'po_order'));
+select pg_temp.fails_with('stock cannot drop below what is sold',
+  $$update public.menu_items set po_stock = 2 where id = (select id from po_item)$$, 'STOCK_BELOW_SOLD:3');
+select pg_temp.fails_with('pickup date cannot move while orders wait for it',
+  $$update public.menu_items set po_pickup_date = po_pickup_date + 1 where id = (select id from po_item)$$, 'PO_IN_USE');
+reset role;
+-- an unpaid pre-order cancels itself after 30 minutes
+select pg_temp.act_as('sari@cufoods.test');
+set role authenticated;
+select public.place_order('d0000000-0000-4000-8000-000000000003', 'pickup', null,
+  jsonb_build_array(jsonb_build_object('menu_item_id', (select id from po_item), 'quantity', 1)),
+  null, null, 'transfer') as unpaid_po \gset
+reset role;
+select public.expire_unaccepted_orders() \g /dev/null
+select pg_temp.check('an unpaid pre-order waits for payment',
+  (select status = 'pending' from public.orders where id = :'unpaid_po'));
+update public.orders set created_at = now() - interval '31 minutes' where id = :'unpaid_po';
+select public.expire_unaccepted_orders() \g /dev/null
+select pg_temp.check('an unpaid pre-order cancels itself after 30 minutes',
+  (select status = 'cancelled' and cancel_reason = 'not_paid' from public.orders where id = :'unpaid_po'));
+-- ordering only inside the window
+update public.menu_items set po_opens_at = now() + interval '1 hour', po_closes_at = now() + interval '2 hours'
+where id = (select id from po_item);
+select pg_temp.act_as('sari@cufoods.test');
+set role authenticated;
+select pg_temp.fails_with('cannot order before the PO opens',
+  format($$select public.place_order('d0000000-0000-4000-8000-000000000003', 'pickup', null, %L, null, null, 'transfer')$$,
+    jsonb_build_array(jsonb_build_object('menu_item_id', (select id from po_item), 'quantity', 1))),
+  'not open yet');
+reset role;
+update public.menu_items set po_opens_at = now() - interval '2 hours', po_closes_at = now() - interval '1 hour'
+where id = (select id from po_item);
 select pg_temp.act_as('sari@cufoods.test');
 set role authenticated;
 select pg_temp.fails_with('cannot order once the PO has closed',
-  format($$select public.place_order('d0000000-0000-4000-8000-000000000003', 'pickup', null, %L)$$,
+  format($$select public.place_order('d0000000-0000-4000-8000-000000000003', 'pickup', null, %L, null, null, 'transfer')$$,
     jsonb_build_array(jsonb_build_object('menu_item_id', (select id from po_item), 'quantity', 1))),
   'pre-order is closed');
 reset role;
-update public.tenants set order_mode = 'cycle' where slug = 'bake-shop';
+update public.menu_items set po_opens_at = now() - interval '2 hours', po_closes_at = now() + interval '1 day'
+where id = (select id from po_item);
 
 \echo '-- three steps and bank transfer'
 select pg_temp.check('no order is left in the old "preparing" step',
   not exists (select 1 from public.orders where status = 'preparing'));
 select pg_temp.fails_with('a shop needs the full account to save it',
-  $$update public.tenants set bank_name = 'BCA' where slug = 'bake-shop'$$, 'tenants_bank_complete');
-update public.tenants set bank_name = 'BCA', bank_account_number = '1234567890', bank_account_holder = 'Dewi Lestari'
-where slug = 'bake-shop';
+  $$update public.tenants set bank_name = null where slug = 'bake-shop'$$, 'tenants_bank_complete');
 update public.orders set status = 'cancelled'
 where student_id = (select id from auth.users where email = 'sari@cufoods.test') and status = 'pending';
 update public.orders set created_at = created_at - interval '1 hour'
 where student_id = (select id from auth.users where email = 'sari@cufoods.test');
-update public.tenants set order_mode = 'po', po_date = (now() at time zone 'Asia/Jakarta')::date + 3 where slug = 'bake-shop';
 select pg_temp.act_as('sari@cufoods.test');
 set role authenticated;
 select public.place_order('d0000000-0000-4000-8000-000000000003', 'pickup', null,
   jsonb_build_array(jsonb_build_object('menu_item_id', (select id from po_item), 'quantity', 1)),
   null, null, 'transfer') as transfer_order \gset
+select public.submit_payment_proof(:'transfer_order', :'transfer_order' || '/bukti.webp') \g /dev/null
+select pg_temp.check('a transfer order is paid with a proof',
+  (select payment_method = 'transfer' and paid_at is not null from public.orders where id = :'transfer_order'));
 reset role;
 select pg_temp.act_as('bake@cufoods.test');
 set role authenticated;
@@ -498,12 +552,6 @@ select public.set_order_status(:'transfer_order', 'ready') \g /dev/null
 select pg_temp.check('accepted orders go straight to ready',
   (select status = 'ready' from public.orders where id = :'transfer_order'));
 reset role;
-select pg_temp.act_as('sari@cufoods.test');
-set role authenticated;
-select public.submit_payment_proof(:'transfer_order', :'transfer_order' || '/bukti.webp') \g /dev/null
-select pg_temp.check('a transfer order is paid with a proof',
-  (select payment_method = 'transfer' and paid_at is not null from public.orders where id = :'transfer_order'));
-reset role;
 update public.tenants set bank_name = null, bank_account_number = null, bank_account_holder = null where slug = 'bake-shop';
 select pg_temp.act_as('sari@cufoods.test');
 set role authenticated;
@@ -512,7 +560,48 @@ select pg_temp.fails_with('no transfer without the shop''s account',
     jsonb_build_array(jsonb_build_object('menu_item_id', (select id from po_item), 'quantity', 1))),
   'does not accept bank transfer');
 reset role;
-update public.tenants set order_mode = 'cycle' where slug = 'bake-shop';
+
+\echo '-- ordering options'
+-- Local Bites Bistro drops its cycle, needs 20 minutes to prepare, delivers free from 3 portions
+update public.orders set status = 'cancelled', created_at = created_at - interval '1 hour'
+where student_id = (select id from auth.users where email = 'andi@cufoods.test');
+select lead_time_minutes as bistro_lead from public.tenants where slug = 'local-bites-bistro' \gset
+select pg_temp.act_as('bistro@cufoods.test');
+set role authenticated;
+update public.tenants set uses_slots = false, lead_time_minutes = 20, free_delivery_min_items = 3
+where owner_id = auth.uid();
+reset role;
+select pg_temp.act_as('andi@cufoods.test');
+set role authenticated;
+select public.place_order('d0000000-0000-4000-8000-000000000001', 'delivery',
+  (select slot + interval '7 minutes' from next_slot),
+  jsonb_build_array(jsonb_build_object('menu_item_id', (select id from public.menu_items where name = 'Iced Lemon Tea'), 'quantity', 3)),
+  'Dorm A, room 12') as free_order \gset
+select pg_temp.check('without the cycle any minute in opening hours can be ordered; 3 portions deliver free',
+  (select slot_at = (select slot + interval '7 minutes' from next_slot) and delivery_fee = 0 and total = subtotal
+   from public.orders where id = :'free_order'));
+select public.place_order('d0000000-0000-4000-8000-000000000001', 'delivery',
+  (select slot + interval '7 minutes' from next_slot),
+  jsonb_build_array(jsonb_build_object('menu_item_id', (select id from public.menu_items where name = 'Iced Lemon Tea'), 'quantity', 2)),
+  'Dorm A, room 12') as paid_order \gset
+select pg_temp.check('fewer portions pay the delivery fee',
+  (select o.delivery_fee = t.delivery_fee and t.delivery_fee > 0
+   from public.orders o join public.tenants t on t.id = o.tenant_id where o.id = :'paid_order'));
+select pg_temp.fails_with('the minimum prep time still applies without the cycle',
+  format($$select public.place_order('d0000000-0000-4000-8000-000000000001', 'pickup', %L, %L)$$,
+    date_trunc('minute', now()) + interval '5 minutes',
+    jsonb_build_array(jsonb_build_object('menu_item_id', (select id from public.menu_items where name = 'Iced Lemon Tea'), 'quantity', 1))),
+  'no longer available');
+reset role;
+select pg_temp.act_as('bistro@cufoods.test');
+set role authenticated;
+select pg_temp.fails_with('the cycle cannot come back while orders sit off it',
+  $$update public.tenants set uses_slots = true where owner_id = auth.uid()$$, 'SLOT_IN_USE');
+reset role;
+update public.orders set status = 'cancelled'
+where student_id = (select id from auth.users where email = 'andi@cufoods.test') and status = 'pending';
+update public.tenants set uses_slots = true, lead_time_minutes = :bistro_lead, free_delivery_min_items = 0
+where slug = 'local-bites-bistro';
 
 \echo '-- admin deletes a shop'
 -- Bake Shop has orders (with items, a review-able history and payment proofs), menu and carts

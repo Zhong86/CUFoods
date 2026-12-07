@@ -23,8 +23,6 @@ export interface AlertShop {
   openTime: string;
   closeTime: string;
   closedWeekdays: number[];
-  /** pickup date and hours of the shop's pre-order; null in cycle mode */
-  preOrder: string | null;
 }
 
 interface ChangedOrder {
@@ -158,8 +156,7 @@ export function TenantAlerts({ shop }: { shop: AlertShop }) {
   const close = timeToMinutes(shop.closeTime);
   const checkReminders = useEffectEvent(() => {
     const date = new Date();
-    // a pre-order has no daily opening hours to be reminded of
-    if (shop.preOrder || shop.closedWeekdays.includes(weekdayInJakarta(date))) return;
+    if (shop.closedWeekdays.includes(weekdayInJakarta(date))) return;
     const minutes = minutesInJakarta(date);
     const reminders: [number, string, string][] = [
       [open - REMINDER_LEAD, "Toko buka 15 menit lagi", `${shop.name} buka pukul ${formatSlot(open)}.`],
@@ -207,9 +204,7 @@ export function TenantAlerts({ shop }: { shop: AlertShop }) {
     if (next && audio.current) chime(audio.current);
   }
 
-  const status = shop.preOrder
-    ? { text: `Pre-order · ambil ${shop.preOrder}`, tone: "bg-brand-50 text-brand-700", dot: "bg-brand-500" }
-    : shopStatus(now, today, open, close, shop.closedWeekdays);
+  const status = shopStatus(now, today, open, close, shop.closedWeekdays);
 
   return (
     <>

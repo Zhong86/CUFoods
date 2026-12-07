@@ -5,7 +5,16 @@ import type { OrderStatus } from "@/lib/types";
 import { NEXT_STATUS, TENANT_CAN_CANCEL } from "@/lib/order-status";
 import { resolveIssue, setOrderStatus } from "@/app/dashboard/orders/actions";
 
-export function OrderActions({ orderId, status }: { orderId: string; status: OrderStatus }) {
+export function OrderActions({
+  orderId,
+  status,
+  awaitingPayment = false,
+}: {
+  orderId: string;
+  status: OrderStatus;
+  /** an unpaid pre-order: it can be accepted only once the student has paid */
+  awaitingPayment?: boolean;
+}) {
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const next = NEXT_STATUS[status];
@@ -46,11 +55,12 @@ export function OrderActions({ orderId, status }: { orderId: string; status: Ord
       {next && (
         <button
           type="button"
-          disabled={pending}
+          disabled={pending || awaitingPayment}
+          title={awaitingPayment ? "Pre-order bisa diterima setelah dibayar" : undefined}
           onClick={() => update(next.status)}
           className="rounded-lg bg-brand-500 px-3 py-1.5 text-sm font-semibold text-white hover:bg-brand-600 disabled:bg-brand-300"
         >
-          {pending ? "Menyimpan…" : next.label}
+          {pending ? "Menyimpan…" : awaitingPayment ? "Menunggu bayar" : next.label}
         </button>
       )}
       {error && <p className="w-full text-right text-xs text-red-600">{error}</p>}

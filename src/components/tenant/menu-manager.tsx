@@ -2,9 +2,21 @@
 
 import { useActionState, useState, useTransition } from "react";
 import clsx from "clsx";
-import { Eye, EyeOff, Pencil, Plus, Trash2 } from "lucide-react";
-import type { MenuItem } from "@/lib/types";
+import { CalendarClock, Eye, EyeOff, Pencil, Plus, Repeat, Trash2 } from "lucide-react";
+import Link from "next/link";
+import type { MenuItem, MenuType, Tenant } from "@/lib/types";
 import { formatPrice } from "@/lib/format";
+import { MAX_PO_STOCK } from "@/lib/menu-form";
+import {
+  formatPoMoment,
+  formatPoPickup,
+  isPoItem,
+  poPhase,
+  toLocalInput,
+  type PoPhase,
+} from "@/lib/pre-order";
+import { todayInJakarta } from "@/lib/scheduling";
+import { useNowMinutes } from "@/lib/use-now";
 import { useSubmitWithoutReset } from "@/lib/use-submit-without-reset";
 import { deleteMenuItem, saveMenuItem, setItemAvailable } from "@/app/dashboard/menu/actions";
 import { FormAlert, SubmitButton } from "../auth/form-ui";
@@ -13,7 +25,42 @@ import { ImageUpload } from "./image-upload";
 
 type Editing = MenuItem | "new" | null;
 
-export function MenuManager({ tenantId, items }: { tenantId: string; items: MenuItem[] }) {
+interface MenuShop extends Pick<Tenant, "id" | "open_time" | "close_time"> {
+  /** has QRIS or a bank account: needed for PO items, which are paid first */
+  paysOnline: boolean;
+}
+
+const TYPES: { value: MenuType; label: string; body: string; Icon: typeof Repeat }[] = [
+  {
+    value: "regular",
+    label: "Menu tetap",
+    body: "Selalu ada. Mahasiswa memilih jam hari ini.",
+    Icon: Repeat,
+  },
+  {
+    value: "po",
+    label: "Pre-order (PO)",
+    body: "Dibuka di rentang tanggal, diambil di satu tanggal. Bayar dulu.",
+    Icon: CalendarClock,
+  },
+];
+
+const PHASE_LABEL: Record<PoPhase, string> = {
+  upcoming: "belum dibuka",
+  open: "dibuka",
+  closed: "ditutup",
+};
+
+export function MenuManager({
+  shop,
+  items,
+  poSold,
+}: {
+  shop: MenuShop;
+  items: MenuItem[];
+  /** portions sold of each PO item for its current pickup date */
+  poSold: Record<string, number>;
+}) {
   const [editing, setEditing] = useState<Editing>(items.length === 0 ? "new" : null);
 
   return (
@@ -42,6 +89,8 @@ export function MenuManager({ tenantId, items }: { tenantId: string; items: Menu
               <MenuRow
                 key={item.id}
                 item={item}
+                shop={shop}
+                sold={poSold[item.id] ?? 0}
                 active={editing !== "new" && editing?.id === item.id}
                 onEdit={() => setEditing(item)}
               />
@@ -55,8 +104,9 @@ export function MenuManager({ tenantId, items }: { tenantId: string; items: Menu
           <ItemEditor
             // remount per item so the form starts from that item's values
             key={editing === "new" ? "new" : editing.id}
-            tenantId={tenantId}
+            shop={shop}
             item={editing === "new" ? null : editing}
+            sold={editing === "new" ? 0 : (poSold[editing.id] ?? 0)}
             onDone={() => setEditing(null)}
           />
         ) : (
@@ -71,10 +121,14 @@ export function MenuManager({ tenantId, items }: { tenantId: string; items: Menu
 
 function MenuRow({
   item,
+  shop,
+  sold,
   active,
   onEdit,
 }: {
   item: MenuItem;
+  shop: MenuShop;
+  sold: number;
   active: boolean;
   onEdit: () => void;
 }) {
@@ -102,6 +156,7 @@ function MenuRow({
           )}
         </p>
         <p className="text-sm text-brand-600">{formatPrice(item.price)}</p>
+        {isPoItem(item) && <PoLine item={item} shop={shop} sold={sold} />}
         {error && <p className="text-xs text-red-600">{error}</p>}
       </div>
       <div className="flex shrink-0 items-center gap-1">
@@ -137,13 +192,39 @@ function MenuRow({
   );
 }
 
+/** "PO · dibuka · ambil Jum, 12 Des · 3/20 terjual" */
+function PoLine({ item, shop, sold }: { item: MenuItem; shop: MenuShop; sold: number }) {
+  // the phase depends on the clock: decided in the browser
+  const now = useNowMinutes();
+  const phase = now === null ? null : poPhase(item);
+  return (
+    <p className="flex flex-wrap items-center gap-x-1.5 text-xs text-muted">
+      <span
+        className={clsx(
+          "rounded px-1.5 py-0.5 font-semibold",
+          phase === "open" ? "bg-brand-100 text-brand-700" : "bg-zinc-100 text-zinc-600",
+        )}
+      >
+        PO{phase && ` · ${PHASE_LABEL[phase]}`}
+      </span>
+      <span>ambil {formatPoPickup(item.po_pickup_date!, shop)}</span>
+      <span className="tabular-nums">
+        · {sold}
+        {item.po_stock !== null && `/${item.po_stock}`} terjual
+      </span>
+    </p>
+  );
+}
+
 function ItemEditor({
-  tenantId,
+  shop,
   item,
+  sold,
   onDone,
 }: {
-  tenantId: string;
+  shop: MenuShop;
   item: MenuItem | null;
+  sold: number;
   onDone: () => void;
 }) {
   const [state, action, pending] = useActionState(saveMenuItem, {});
@@ -151,6 +232,9 @@ function ItemEditor({
   const [name, setName] = useState(item?.name ?? "");
   const [available, setAvailable] = useState(item?.is_available ?? true);
   const v = state.values;
+  const [menuType, setMenuType] = useState<MenuType>(
+    (v?.menu_type as MenuType | undefined) ?? item?.menu_type ?? "regular",
+  );
 
   if (state.message) {
     return <SavedNotice message={state.message} onDone={onDone} />;
@@ -166,8 +250,35 @@ function ItemEditor({
       </div>
       {item && <input type="hidden" name="id" value={item.id} />}
       <input type="hidden" name="is_available" value={String(available)} />
+      <input type="hidden" name="menu_type" value={menuType} />
 
-      <ImageUpload tenantId={tenantId} name={name} initialUrl={v?.image_url ?? item?.image_url ?? null} />
+      <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Jenis menu">
+        {TYPES.map(({ value, label, body, Icon }) => (
+          <button
+            key={value}
+            type="button"
+            role="radio"
+            aria-checked={menuType === value}
+            onClick={() => setMenuType(value)}
+            className={clsx(
+              "rounded-xl border p-2.5 text-left text-sm transition",
+              menuType === value
+                ? "border-brand-500 bg-brand-50"
+                : "border-line hover:border-brand-500",
+            )}
+          >
+            <Icon className="mb-1 size-4 text-brand-600" />
+            <span className="block font-medium">{label}</span>
+            <span className="text-[11px] leading-tight text-muted">{body}</span>
+          </button>
+        ))}
+      </div>
+
+      <ImageUpload
+        tenantId={shop.id}
+        name={name}
+        initialUrl={v?.image_url ?? item?.image_url ?? null}
+      />
 
       <label className="block text-xs text-muted">
         Nama
@@ -202,6 +313,10 @@ function ItemEditor({
           className="input mt-1 text-sm text-ink"
         />
       </label>
+      {/* hidden rather than unmounted, so the PO values are kept when switching back */}
+      <div hidden={menuType !== "po"}>
+        <PoFields shop={shop} item={item} values={v} sold={sold} />
+      </div>
       <label className="flex items-center justify-between rounded-xl border border-line px-3 py-2 text-sm">
         <span>Bisa dipesan</span>
         <input
@@ -215,6 +330,86 @@ function ItemEditor({
       <FormAlert state={state} />
       <SubmitButton pending={pending}>{item ? "Simpan perubahan" : "Tambah ke menu"}</SubmitButton>
     </form>
+  );
+}
+
+function PoFields({
+  shop,
+  item,
+  values,
+  sold,
+}: {
+  shop: MenuShop;
+  item: MenuItem | null;
+  values: Record<string, string> | undefined;
+  sold: number;
+}) {
+  const input = "input mt-1 text-sm text-ink";
+  return (
+    <fieldset className="space-y-3 rounded-xl border border-brand-200 bg-brand-50/40 p-3">
+      <legend className="px-1 text-sm font-semibold">Pre-order</legend>
+      {!shop.paysOnline && (
+        <p className="rounded-lg bg-amber-50 p-2 text-xs text-amber-900">
+          Pesanan PO dibayar sebelum kamu terima, jadi tokomu perlu QRIS atau rekening bank.{" "}
+          <Link href="/dashboard/settings" className="font-medium underline">
+            Atur pembayaran
+          </Link>
+        </p>
+      )}
+      <div className="grid grid-cols-2 gap-2">
+        <label className="block text-xs text-muted">
+          Dibuka
+          <input
+            name="po_opens_at"
+            type="datetime-local"
+            defaultValue={values?.po_opens_at ?? toLocalInput(item?.po_opens_at ?? null)}
+            className={input}
+          />
+        </label>
+        <label className="block text-xs text-muted">
+          Ditutup
+          <input
+            name="po_closes_at"
+            type="datetime-local"
+            defaultValue={values?.po_closes_at ?? toLocalInput(item?.po_closes_at ?? null)}
+            className={input}
+          />
+        </label>
+        <label className="block text-xs text-muted">
+          Tanggal ambil
+          <input
+            name="po_pickup_date"
+            type="date"
+            min={todayInJakarta()}
+            defaultValue={values?.po_pickup_date ?? item?.po_pickup_date ?? ""}
+            className={input}
+          />
+        </label>
+        <label className="block text-xs text-muted">
+          Stok (porsi)
+          <input
+            name="po_stock"
+            type="number"
+            min={Math.max(1, sold)}
+            max={MAX_PO_STOCK}
+            placeholder="Tanpa batas"
+            title={sold > 0 ? `Minimal ${sold}: sudah terjual ${sold} porsi` : undefined}
+            defaultValue={values?.po_stock ?? item?.po_stock ?? ""}
+            className={input}
+          />
+        </label>
+      </div>
+      <p className="text-[11px] text-muted">
+        Waktu dalam WIB. Setelah ditutup, pesanan tidak diterima lagi. Mahasiswa mengambil (atau
+        menerima antaran) di tanggal ambil pukul {shop.open_time.replace(":", ".")}–
+        {shop.close_time.replace(":", ".")}, dan membayar dulu sebelum kamu terima.
+      </p>
+      {item?.po_closes_at && isPoItem(item) && (
+        <p className="text-[11px] text-muted">
+          Saat ini: {formatPoMoment(item.po_opens_at!)} – {formatPoMoment(item.po_closes_at)}
+        </p>
+      )}
+    </fieldset>
   );
 }
 

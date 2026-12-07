@@ -60,7 +60,6 @@ export function TenantBrowser({
         return (
           !q ||
           tenant.name.toLowerCase().includes(q) ||
-          tenant.cuisine.toLowerCase().includes(q) ||
           dishes.some((d) => d.name.toLowerCase().includes(q))
         );
       })
@@ -172,7 +171,6 @@ export function TenantBrowser({
             <FoodImage src={tenant.image_url} name={tenant.name} className="aspect-[4/3] w-full" />
             <div className="p-3">
               <h3 className="font-semibold group-hover:text-brand-600">{tenant.name}</h3>
-              <p className="text-xs text-muted">{tenant.cuisine}</p>
               <p className="mt-1 text-sm font-medium text-brand-600">{priceRange(prices)}</p>
               <div className="mt-1">
                 <StarRating rating={tenant.rating} count={tenant.review_count || undefined} />

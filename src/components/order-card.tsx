@@ -11,11 +11,14 @@ import { OrderStatusBadge } from "@/components/order-status-badge";
 import { formatPrice } from "@/lib/format";
 import {
   PAYMENT_LABEL,
+  PAY_WITHIN_MINUTES,
   PROGRESS,
   acceptDeadline,
+  awaitingPayment,
   canConfirmReceived,
   canReportIssue,
   isActive,
+  payDeadline,
 } from "@/lib/order-status";
 import type { StudentOrder } from "@/lib/orders";
 import { FULFILLMENT_OPTIONS, TIME_ZONE, minutesInJakarta, formatSlot, todayInJakarta } from "@/lib/scheduling";
@@ -62,15 +65,27 @@ export function OrderCard({
         <OrderStatusBadge status={order.status} />
       </div>
 
-      {order.status === "pending" && (
-        <p className="text-xs text-muted">
-          Menunggu tenant menerima. Jika belum diterima pukul{" "}
-          {timeFormat.format(acceptDeadline(order))}, pesanan batal otomatis.
+      {awaitingPayment(order) ? (
+        <p className="rounded-lg bg-amber-50 p-2 text-xs text-amber-900">
+          Pre-order: bayar dan unggah bukti sebelum pukul {timeFormat.format(payDeadline(order))},
+          atau pesanan batal otomatis. Tenant menerima pesananmu setelah pembayaran masuk.
         </p>
+      ) : (
+        order.status === "pending" && (
+          <p className="text-xs text-muted">
+            Menunggu tenant menerima. Jika belum diterima {deadlineText(acceptDeadline(order))},
+            pesanan batal otomatis.
+          </p>
+        )
       )}
       {order.cancel_reason === "not_accepted" && (
         <p className="rounded-lg bg-red-50 p-2 text-xs text-red-700">
           Dibatalkan otomatis karena tenant tidak menerima pesanan tepat waktu.
+        </p>
+      )}
+      {order.cancel_reason === "not_paid" && (
+        <p className="rounded-lg bg-red-50 p-2 text-xs text-red-700">
+          Dibatalkan otomatis karena pre-order belum dibayar dalam {PAY_WITHIN_MINUTES} menit.
         </p>
       )}
       {order.status === "unclaimed" && (
@@ -135,7 +150,8 @@ export function OrderCard({
           {order.notes && <p className="truncate">Catatan: {order.notes}</p>}
           <p className="font-semibold text-ink">Total {formatPrice(order.total)}</p>
         </div>
-        {order.status === "pending" && <CancelOrderButton orderId={order.id} />}
+        {/* once a pre-order is paid, cancelling (and the refund) goes through the shop */}
+        {order.status === "pending" && !order.paid_at && <CancelOrderButton orderId={order.id} />}
         {!isActive(order.status) && order.tenant && (
           <ReorderButton
             tenantId={order.tenant_id}
@@ -154,6 +170,13 @@ const timeFormat = new Intl.DateTimeFormat("id-ID", {
   hour: "2-digit",
   minute: "2-digit",
 });
+
+/** "pukul 12.15" today; "Jum, 12 Des 09.45" for a pre-order's later deadline */
+function deadlineText(at: Date): string {
+  return todayInJakarta(at) === todayInJakarta()
+    ? `pukul ${timeFormat.format(at)}`
+    : `${dateFormat.format(at)} ${timeFormat.format(at)}`;
+}
 
 function Payment({ order }: { order: StudentOrder }) {
   if (order.payment_method === "cash") {
@@ -193,7 +216,8 @@ function Payment({ order }: { order: StudentOrder }) {
   }
   if (order.status === "cancelled") return null;
   // a pending order may still be rejected or cancel itself: pay once it's accepted
-  if (order.status === "pending") {
+  // (a pre-order is paid first)
+  if (order.status === "pending" && !order.is_pre_order) {
     return (
       <p className="flex items-center gap-2 rounded-lg bg-surface p-2 text-sm text-muted">
         <Icon className="size-4 shrink-0" /> {label} · bayar setelah tenant menerima pesananmu

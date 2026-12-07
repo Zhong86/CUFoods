@@ -9,11 +9,18 @@ import type { PaymentMethod } from "@/lib/types";
 import { useCart } from "@/components/cart-provider";
 import { OrderOptions, effectiveFulfillment } from "@/components/order-options";
 import { placeOrder } from "@/app/checkout/actions";
-import { FULFILLMENT_OPTIONS, formatSlot } from "@/lib/scheduling";
+import {
+  FULFILLMENT_OPTIONS,
+  deliveryFeeFor,
+  earliestFreeTime,
+  formatSlot,
+  timeToMinutes,
+} from "@/lib/scheduling";
 import { formatPrice } from "@/lib/format";
-import { formatPoPickup, isPreOrder, poIsOpen } from "@/lib/pre-order";
+import { formatPoPickup, isPoItem } from "@/lib/pre-order";
 import { useNowMinutes } from "@/lib/use-now";
 import { usePoSold } from "@/lib/use-po-sold";
+import { poBlocker } from "@/components/pre-order-info";
 
 export function CheckoutForm({ loggedIn, hasPhone }: { loggedIn: boolean; hasPhone: boolean }) {
   const cart = useCart();
@@ -24,7 +31,8 @@ export function CheckoutForm({ loggedIn, hasPhone }: { loggedIn: boolean; hasPho
   const [chosenPayment, setPayment] = useState<PaymentMethod | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
-  const preOrder = cart.tenant !== null && isPreOrder(cart.tenant);
+  // a cart is all PO items (one pickup date) or all regular ones
+  const preOrder = cart.lines.length > 0 && isPoItem(cart.lines[0].item);
   const poSold = usePoSold(cart.tenant?.id ?? "", preOrder);
 
   if (!cart.ready) return <div className="card mx-auto h-80 max-w-xl animate-pulse" />;
@@ -48,34 +56,44 @@ export function CheckoutForm({ loggedIn, hasPhone }: { loggedIn: boolean; hasPho
     cart.slotMinutes < now + tenant.lead_time_minutes;
   const acceptsQris = Boolean(tenant.qris_image_url);
   const acceptsTransfer = Boolean(tenant.bank_account_number);
-  // an online method by default when the shop has one
+  // an online method by default when the shop has one; a pre-order is paid online only
   const offeredPayments: PaymentMethod[] = [
     ...(acceptsQris ? ["qris" as const] : []),
     ...(acceptsTransfer ? ["transfer" as const] : []),
-    "cash",
+    ...(preOrder ? [] : ["cash" as const]),
   ];
-  const payment: PaymentMethod =
+  const payment: PaymentMethod | undefined =
     chosenPayment && offeredPayments.includes(chosenPayment) ? chosenPayment : offeredPayments[0];
+  const pickupDate = preOrder ? cart.lines[0].item.po_pickup_date! : null;
   // a shop with a single order type doesn't make the student pick it
   const fulfillment = effectiveFulfillment(tenant, cart.fulfillment);
   const needsAddress = fulfillment === "delivery";
-  const deliveryFee = needsAddress ? tenant.delivery_fee : 0;
+  const deliveryFee = needsAddress ? deliveryFeeFor(tenant, cart.itemCount) : 0;
+  // without an order cycle the chosen time must also fall inside today's opening hours
+  const freeTimeInvalid =
+    !preOrder &&
+    !tenant.uses_slots &&
+    cart.slotMinutes !== null &&
+    now !== null &&
+    (cart.slotMinutes < (earliestFreeTime(tenant, now) ?? Infinity) ||
+      cart.slotMinutes >= timeToMinutes(tenant.close_time));
+  const payWhen = preOrder
+    ? "sekarang (sebelum tenant menerima)"
+    : "setelah tenant menerima pesananmu";
   const total = cart.subtotal + deliveryFee;
-  const poLeft = poSold === null ? null : Math.max((tenant.po_stock ?? 0) - poSold, 0);
+  const poProblem = preOrder && now !== null ? poBlocker(cart.lines, poSold) : null;
   // what still blocks the order, shown on the button instead of just greying it out
   const missing = !fulfillment
     ? "Pilih ambil/antar dulu"
-    : preOrder && !poIsOpen(tenant)
-      ? "Pre-order ditutup"
-      : preOrder && poLeft === 0
-        ? "Stok habis"
-        : preOrder && poLeft !== null && cart.itemCount > poLeft
-          ? `Stok tinggal ${poLeft} porsi`
-          : !preOrder && (cart.slotMinutes === null || slotPassed)
-            ? "Pilih jam dulu"
-            : needsAddress && address.trim() === ""
-              ? "Isi lokasi pengantaran"
-              : null;
+    : poProblem
+      ? poProblem
+      : !payment
+        ? "Toko belum menerima bayar online"
+        : !preOrder && (cart.slotMinutes === null || slotPassed || freeTimeInvalid)
+          ? "Pilih jam dulu"
+          : needsAddress && address.trim() === ""
+            ? "Isi lokasi pengantaran"
+            : null;
 
   function submit() {
     setError(null);
@@ -87,15 +105,17 @@ export function CheckoutForm({ loggedIn, hasPhone }: { loggedIn: boolean; hasPho
         items: cart.lines.map((l) => ({ menuItemId: l.item.id, quantity: l.quantity })),
         deliveryAddress: address,
         notes,
-        paymentMethod: payment,
+        paymentMethod: payment!,
       });
       if (result.error || !result.orderId) {
         setError(result.error ?? "Terjadi kesalahan. Silakan coba lagi.");
         return;
       }
       cart.clear();
-      // online payments are made after the tenant accepts; `pay` only changes the confirmation text
-      router.push(`/orders?placed=${result.orderId}${payment !== "cash" ? "&pay=1" : ""}`);
+      // online payments are made after the tenant accepts, a pre-order's right away;
+      // `pay` only changes the confirmation text
+      const pay = preOrder ? "&pay=now" : payment !== "cash" ? "&pay=1" : "";
+      router.push(`/orders?placed=${result.orderId}${pay}`);
     });
   }
 
@@ -110,19 +130,19 @@ export function CheckoutForm({ loggedIn, hasPhone }: { loggedIn: boolean; hasPho
             Tambah menu
           </Link>
         </div>
-        <OrderOptions tenant={tenant} poSold={poSold} />
+        <OrderOptions tenant={tenant} />
         {slotPassed && (
           <p className="rounded-lg bg-amber-50 p-2 text-sm text-amber-900">
             Jam {formatSlot(cart.slotMinutes!)} sudah lewat. Pilih slot berikutnya.
           </p>
         )}
-        {fulfillment && preOrder && poIsOpen(tenant) && poLeft !== 0 && (
+        {fulfillment && pickupDate && !poProblem && (
           <p className="rounded-lg bg-green-50 p-2 text-sm text-green-800">
             {FULFILLMENT_OPTIONS.find((o) => o.value === fulfillment)?.label} ·{" "}
-            <b>{formatPoPickup(tenant)} WIB</b>
+            <b>{formatPoPickup(pickupDate, tenant)} WIB</b>
           </p>
         )}
-        {fulfillment && !preOrder && cart.slotMinutes !== null && !slotPassed && (
+        {fulfillment && !preOrder && cart.slotMinutes !== null && !slotPassed && !freeTimeInvalid && (
           <p className="rounded-lg bg-green-50 p-2 text-sm text-green-800">
             {FULFILLMENT_OPTIONS.find((o) => o.value === fulfillment)?.label} · siap tepat pukul{" "}
             <b>{formatSlot(cart.slotMinutes)} WIB</b> hari ini
@@ -158,7 +178,9 @@ export function CheckoutForm({ loggedIn, hasPhone }: { loggedIn: boolean; hasPho
         </ul>
         <div className="mt-3 space-y-1 border-t border-line pt-3 text-sm">
           <Row label="Subtotal" value={formatPrice(cart.subtotal)} />
-          {deliveryFee > 0 && <Row label="Ongkos antar" value={formatPrice(deliveryFee)} />}
+          {needsAddress && (
+            <Row label="Ongkos antar" value={deliveryFee > 0 ? formatPrice(deliveryFee) : "Gratis"} />
+          )}
           <Row label="Total" value={formatPrice(total)} bold />
         </div>
       </section>
@@ -172,7 +194,7 @@ export function CheckoutForm({ loggedIn, hasPhone }: { loggedIn: boolean; hasPho
             onSelect={() => setPayment("qris")}
             Icon={QrCode}
             title="QRIS"
-            body="Bayar lewat QR toko setelah tenant menerima pesananmu, lalu unggah bukti bayar."
+            body={`Bayar lewat QR toko ${payWhen}, lalu unggah bukti bayar.`}
           />
         )}
         {acceptsTransfer && (
@@ -181,16 +203,30 @@ export function CheckoutForm({ loggedIn, hasPhone }: { loggedIn: boolean; hasPho
             onSelect={() => setPayment("transfer")}
             Icon={Landmark}
             title="Transfer bank"
-            body={`Transfer ke ${tenant.bank_name} setelah tenant menerima pesananmu, lalu unggah bukti bayar.`}
+            body={`Transfer ke ${tenant.bank_name} ${payWhen}, lalu unggah bukti bayar.`}
           />
         )}
-        <PaymentOption
-          checked={payment === "cash"}
-          onSelect={() => setPayment("cash")}
-          Icon={Banknote}
-          title="Tunai"
-          body="Bayar langsung ke tenant saat menerima makanan."
-        />
+        {preOrder ? (
+          !payment && (
+            <p className="rounded-lg bg-amber-50 p-2 text-sm text-amber-900">
+              Pre-order dibayar online, tapi toko ini belum menambahkan QRIS atau rekening bank.
+            </p>
+          )
+        ) : (
+          <PaymentOption
+            checked={payment === "cash"}
+            onSelect={() => setPayment("cash")}
+            Icon={Banknote}
+            title="Tunai"
+            body="Bayar langsung ke tenant saat menerima makanan."
+          />
+        )}
+        {preOrder && payment && (
+          <p className="text-xs text-muted">
+            Pre-order dibayar dulu: bayar dalam 30 menit setelah memesan, atau pesanan batal
+            otomatis. Tenant menerima pesananmu setelah pembayaran masuk.
+          </p>
+        )}
       </section>
 
       <section className="card space-y-3 p-4">
