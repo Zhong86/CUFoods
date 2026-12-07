@@ -1,5 +1,11 @@
 import { timingSafeEqual } from "node:crypto";
-import { studentMessage, tenantMessages, type OrderEvent, type OrderMessage } from "@/lib/order-messages";
+import {
+  paymentRejectedMessage,
+  studentMessage,
+  tenantMessages,
+  type OrderEvent,
+  type OrderMessage,
+} from "@/lib/order-messages";
 import { pushConfigured, pushToUser } from "@/lib/push";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -62,6 +68,10 @@ export async function POST(request: Request) {
       }
     }
     if (changed("paid_at")) toTenant.push(tenantMessages.paid(order.order_no));
+    // the shop rejected the proof: paid_at went back to null
+    if (old?.paid_at && !order.paid_at && order.payment_rejected_at) {
+      toStudent = paymentRejectedMessage(order, shop.name);
+    }
     if (changed("received_at")) toTenant.push(tenantMessages.received(order.order_no));
     if (changed("issue_reported_at")) toTenant.push(tenantMessages.issue(order.order_no));
   }

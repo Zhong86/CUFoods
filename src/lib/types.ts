@@ -58,6 +58,8 @@ export interface Tenant {
   free_delivery_min_items: number;
   is_active: boolean;
   is_approved: boolean;
+  /** takes cash; at least one of cash, QRIS and transfer (pre-orders are online only) */
+  accepts_cash: boolean;
   /** static QRIS image the shop accepts payment with, if any */
   qris_image_url: string | null;
   /** bank account for transfers; all three set or all null */
@@ -108,6 +110,11 @@ export interface Order {
   paid_at: string | null;
   /** "<order id>/<file>" in the private payment-proofs bucket */
   payment_proof_path: string | null;
+  /** the shop's last rejection of a proof (the order went back to unpaid), and why */
+  payment_rejected_at: string | null;
+  payment_reject_note: string | null;
+  /** how many proofs the shop has rejected for this order */
+  payment_reject_count: number;
   /** number shown at the counter; restarts at 1 every day per shop */
   order_no: number;
   order_date: string;

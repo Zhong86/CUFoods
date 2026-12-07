@@ -59,6 +59,7 @@ const LEGACY_KEY = "cufoods:cart";
 // Shop fields added after a cart may have been saved. An old cart lacks them, so they
 // get safe defaults until the fresh shop details arrive (see refreshShop).
 const TENANT_DEFAULTS: Partial<Tenant> = {
+  accepts_cash: true,
   closed_weekdays: [],
   qris_image_url: null,
   bank_name: null,

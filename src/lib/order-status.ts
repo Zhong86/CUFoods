@@ -44,9 +44,15 @@ export function awaitingPayment(order: Pick<Order, "is_pre_order" | "status" | "
   return order.is_pre_order && order.status === "pending" && order.paid_at === null;
 }
 
-/** When an unpaid pre-order is cancelled automatically. */
-export function payDeadline(order: Pick<Order, "slot_at" | "created_at">): Date {
-  const afterPlaced = new Date(order.created_at).getTime() + PAY_WITHIN_MINUTES * 60_000;
+/** When an unpaid pre-order is cancelled automatically (the clock restarts at a rejected proof). */
+export function payDeadline(
+  order: Pick<Order, "slot_at" | "created_at" | "payment_rejected_at">,
+): Date {
+  const from = Math.max(
+    new Date(order.created_at).getTime(),
+    order.payment_rejected_at ? new Date(order.payment_rejected_at).getTime() : 0,
+  );
+  const afterPlaced = from + PAY_WITHIN_MINUTES * 60_000;
   const beforeSlot = new Date(order.slot_at).getTime() - ACCEPT_BEFORE_MINUTES * 60_000;
   return new Date(Math.min(afterPlaced, beforeSlot));
 }

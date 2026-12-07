@@ -479,6 +479,37 @@ select public.submit_payment_proof(:'po_order', :'po_order' || '/bukti.webp') \g
 select pg_temp.check('a pending pre-order can be paid',
   (select status = 'pending' and paid_at is not null from public.orders where id = :'po_order'));
 reset role;
+select pg_temp.act_as('sari@cufoods.test');
+set role authenticated;
+select pg_temp.fails_with('a student cannot reject a payment',
+  format($$select public.reject_payment_proof(%L, 'x')$$, :'po_order'), 'can''t be rejected');
+reset role;
+select pg_temp.act_as('bake@cufoods.test');
+set role authenticated;
+select pg_temp.fails_with('rejecting a proof needs a reason',
+  format($$select public.reject_payment_proof(%L, '  ')$$, :'po_order'), 'Give a reason');
+select public.reject_payment_proof(:'po_order', 'Gambar bukan bukti transfer') \g /dev/null
+select pg_temp.check('a rejected proof makes the order unpaid again, with the reason',
+  (select paid_at is null and payment_proof_path is null and payment_reject_count = 1
+          and payment_reject_note = 'Gambar bukan bukti transfer'
+   from public.orders where id = :'po_order'));
+select pg_temp.fails_with('a rejected pre-order cannot be accepted',
+  format($$select public.set_order_status(%L, 'confirmed')$$, :'po_order'), 'not paid yet');
+select pg_temp.fails_with('an unpaid proof cannot be rejected again',
+  format($$select public.reject_payment_proof(%L, 'x')$$, :'po_order'), 'can''t be rejected');
+reset role;
+-- placed long ago, but the 30 minutes to pay restart at the rejection
+update public.orders set created_at = now() - interval '45 minutes', payment_rejected_at = now() - interval '5 minutes'
+where id = :'po_order';
+select public.expire_unaccepted_orders() \g /dev/null
+select pg_temp.check('a rejected pre-order gets a fresh 30 minutes to pay',
+  (select status = 'pending' from public.orders where id = :'po_order'));
+select pg_temp.act_as('sari@cufoods.test');
+set role authenticated;
+select public.submit_payment_proof(:'po_order', :'po_order' || '/bukti-2.webp') \g /dev/null
+select pg_temp.check('the student sends a new proof',
+  (select paid_at is not null and payment_reject_count = 1 from public.orders where id = :'po_order'));
+reset role;
 select pg_temp.act_as('bake@cufoods.test');
 set role authenticated;
 select public.set_order_status(:'po_order', 'confirmed') \g /dev/null
@@ -560,6 +591,19 @@ select pg_temp.fails_with('no transfer without the shop''s account',
     jsonb_build_array(jsonb_build_object('menu_item_id', (select id from po_item), 'quantity', 1))),
   'does not accept bank transfer');
 reset role;
+
+\echo '-- cash is a choice'
+update public.tenants set qris_image_url = null where slug = 'bake-shop';
+select pg_temp.fails_with('a shop takes at least one way to be paid',
+  $$update public.tenants set accepts_cash = false where slug = 'bake-shop'$$, 'tenants_accepts_payment');
+update public.tenants set bank_name = 'BCA', bank_account_number = '1234567890', bank_account_holder = 'Dewi Lestari',
+  accepts_cash = false where slug = 'bake-shop';
+select pg_temp.fails_with('no cash order at a shop that doesn''t take cash',
+  $$insert into public.orders (student_id, tenant_id, fulfillment, slot_at, payment_method)
+    values ((select id from auth.users where email = 'sari@cufoods.test'), 'd0000000-0000-4000-8000-000000000003',
+            'pickup', now() + interval '1 day', 'cash')$$,
+  'does not accept cash');
+update public.tenants set accepts_cash = true where slug = 'bake-shop';
 
 \echo '-- ordering options'
 -- Local Bites Bistro drops its cycle, needs 20 minutes to prepare, delivers free from 3 portions

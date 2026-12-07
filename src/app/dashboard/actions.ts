@@ -7,10 +7,10 @@ import type { FormState } from "@/app/auth/actions";
 import { getCurrentUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { getOwnedTenant } from "@/lib/tenants";
-import { parseShopProfile, parseShopSettings } from "@/lib/tenant-form";
+import { parsePayment, parseShopProfile, parseShopSettings } from "@/lib/tenant-form";
 import { formatSlot } from "@/lib/scheduling";
 import { translateGuardError } from "@/lib/slot-rules";
-import { MENU_BUCKET, storagePathFromUrl, tenantImagePrefix } from "@/lib/storage";
+import { MENU_BUCKET, storagePathFromUrl } from "@/lib/storage";
 
 // 23505 = unique violation; the constraint name says which field clashed
 function uniqueError(error: { code: string; message: string }) {
@@ -29,7 +29,9 @@ async function requireTenantUser() {
 
 function formValues(fd: FormData) {
   return Object.fromEntries(
-    [...fd.entries()].filter(([k]) => !k.startsWith("$")).map(([k, v]) => [k, String(v)]),
+    [...fd.entries()]
+      .filter(([k, v]) => !k.startsWith("$") && typeof v === "string")
+      .map(([k, v]) => [k, String(v)]),
   );
 }
 
@@ -42,12 +44,51 @@ export async function createShop(_prev: FormState, fd: FormData): Promise<FormSt
   if (!profile.ok) return { values, error: profile.error };
   const settings = parseShopSettings(fd);
   if (!settings.ok) return { values, error: settings.error };
+  const payment = parsePayment(fd, null);
+  if (!payment.ok) return { values, error: payment.error };
+  const { qrisFile, ...pay } = payment.data;
 
   const supabase = await createClient();
-  const { error } = await supabase
+  // the QRIS image can only be stored once the shop (its folder) exists: until then the
+  // shop is saved taking cash, so it always has a way to be paid
+  const { data: shop, error } = await supabase
     .from("tenants")
-    .insert({ ...profile.data, ...settings.data, owner_id: user.id });
+    .insert({
+      ...profile.data,
+      ...settings.data,
+      ...pay,
+      accepts_cash: pay.accepts_cash || qrisFile !== null,
+      owner_id: user.id,
+    })
+    .select("id")
+    .single<{ id: string }>();
   if (error) return { values, error: uniqueError(error) };
+
+  if (qrisFile) {
+    const ext =
+      qrisFile.type === "image/webp" ? "webp" : qrisFile.type === "image/png" ? "png" : "jpg";
+    const path = `${shop.id}/${crypto.randomUUID()}.${ext}`;
+    const upload = await supabase.storage
+      .from(MENU_BUCKET)
+      .upload(path, qrisFile, { contentType: qrisFile.type, cacheControl: "31536000" });
+    const saved =
+      !upload.error &&
+      !(
+        await supabase
+          .from("tenants")
+          .update({
+            qris_image_url: supabase.storage.from(MENU_BUCKET).getPublicUrl(path).data.publicUrl,
+            accepts_cash: pay.accepts_cash,
+          })
+          .eq("id", shop.id)
+      ).error;
+    if (!saved) {
+      // start over rather than leave a shop that takes cash against the owner's choice
+      await supabase.storage.from(MENU_BUCKET).remove([path]);
+      await supabase.from("tenants").delete().eq("id", shop.id);
+      return { values, error: "Gambar QRIS gagal disimpan. Coba unggah ulang." };
+    }
+  }
 
   revalidatePath("/dashboard", "layout");
   redirect("/dashboard?created=1");
@@ -137,43 +178,37 @@ export async function savePayment(_prev: FormState, fd: FormData): Promise<FormS
   if (!tenant) return { error: "Toko tidak ditemukan." };
   const values = formValues(fd);
 
-  const url = String(fd.get("image_url") ?? "").trim() || null;
-  if (url && !url.startsWith(tenantImagePrefix(tenant.id))) {
-    return { values, error: "Unggah ulang gambar QRIS." };
-  }
-  const field = (key: string, max: number) => String(fd.get(key) ?? "").trim().slice(0, max) || null;
-  const bank = {
-    bank_name: field("bank_name", 40),
-    bank_account_number: field("bank_account_number", 30),
-    bank_account_holder: field("bank_account_holder", 80),
-  };
-  const filled = Object.values(bank).filter(Boolean).length;
-  if (filled > 0 && filled < 3) {
-    return { values, error: "Isi nama bank, nomor rekening dan atas nama, atau kosongkan ketiganya." };
-  }
-  if (bank.bank_account_number && !/^[0-9 -]{5,30}$/.test(bank.bank_account_number)) {
-    return { values, error: "Nomor rekening hanya boleh berisi angka." };
-  }
+  const payment = parsePayment(fd, tenant.id);
+  if (!payment.ok) return { values, error: payment.error };
+  // no file here: in settings the QRIS is uploaded straight to the shop's folder
+  const { accepts_cash, qris_image_url, bank_name, bank_account_number, bank_account_holder } =
+    payment.data;
+  const pay = { accepts_cash, qris_image_url, bank_name, bank_account_number, bank_account_holder };
+  const online = Boolean(pay.qris_image_url || pay.bank_account_number);
 
   const supabase = await createClient();
-  let { error } = await supabase
-    .from("tenants")
-    .update({ qris_image_url: url, ...bank })
-    .eq("id", tenant.id);
-  // database without the transfer migration yet: the QRIS still saves
-  if (error?.code === "PGRST204" && filled === 0) {
-    ({ error } = await supabase.from("tenants").update({ qris_image_url: url }).eq("id", tenant.id));
+  // pre-orders are paid online only: keep a way to do that while the shop sells them
+  if (!online) {
+    const { count } = await supabase
+      .from("menu_items")
+      .select("id", { count: "exact", head: true })
+      .eq("tenant_id", tenant.id)
+      .eq("menu_type", "po");
+    if (count) {
+      return {
+        values,
+        error:
+          "Menu pre-order hanya bisa dibayar online. Tetap aktifkan QRIS atau transfer, atau ubah menu PO-mu dulu.",
+      };
+    }
   }
-  if (error) {
-    return {
-      values,
-      error: error.code === "PGRST204" ? "Transfer bank belum aktif di database. Hubungi admin." : error.message,
-    };
-  }
+
+  const { error } = await supabase.from("tenants").update(pay).eq("id", tenant.id);
+  if (error) return { values, error: error.message };
 
   // drop the replaced image (best effort)
   const oldPath = storagePathFromUrl(tenant.qris_image_url);
-  if (oldPath && tenant.qris_image_url !== url) {
+  if (oldPath && tenant.qris_image_url !== pay.qris_image_url) {
     await supabase.storage.from(MENU_BUCKET).remove([oldPath]);
   }
 
@@ -181,9 +216,8 @@ export async function savePayment(_prev: FormState, fd: FormData): Promise<FormS
   revalidatePath("/dashboard", "layout");
   return {
     values,
-    message:
-      url || filled
-        ? "Pembayaran disimpan. Mahasiswa kini bisa bayar online dan mengunggah bukti."
-        : "Pembayaran online dimatikan. Mahasiswa bayar tunai.",
+    message: online
+      ? "Pembayaran disimpan. Mahasiswa bisa bayar online dan mengunggah bukti."
+      : "Pembayaran disimpan. Mahasiswa bayar tunai.",
   };
 }

@@ -226,6 +226,13 @@ function Payment({ order }: { order: StudentOrder }) {
   }
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-amber-50 p-2 text-sm text-amber-900">
+      {order.payment_rejected_at && (
+        <p className="w-full rounded-md bg-red-50 p-2 text-xs text-red-700">
+          Bukti bayarmu ditolak tenant
+          {order.payment_reject_note && `: “${order.payment_reject_note}”`}. Pastikan sudah
+          membayar {formatPrice(order.total)}, lalu unggah bukti yang benar.
+        </p>
+      )}
       <span className="flex items-center gap-2">
         <Icon className="size-4 shrink-0" /> {label} · belum ada bukti bayar
       </span>

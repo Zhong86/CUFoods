@@ -58,6 +58,7 @@ async function ShopSettings() {
         <PaymentForm
           tenantId={tenant.id}
           initial={{
+            accepts_cash: tenant.accepts_cash ?? true,
             qris_image_url: tenant.qris_image_url,
             bank_name: tenant.bank_name ?? null,
             bank_account_number: tenant.bank_account_number ?? null,

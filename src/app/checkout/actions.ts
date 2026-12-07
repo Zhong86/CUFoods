@@ -32,6 +32,7 @@ const FRIENDLIER: Record<string, string> = {
   "Invalid quantity": "Jumlah pesanan tidak valid.",
   "This tenant does not accept QRIS": "Toko ini belum menerima QRIS. Pilih bayar tunai.",
   "This tenant does not accept bank transfer": "Toko ini belum menerima transfer. Pilih cara bayar lain.",
+  "This tenant does not accept cash": "Toko ini tidak menerima tunai. Pilih QRIS atau transfer.",
   "This tenant is closed today": "Toko ini libur hari ini.",
   "This pre-order is closed": "Pre-order ini sudah ditutup.",
   "This pre-order is not open yet": "Pre-order ini belum dibuka.",

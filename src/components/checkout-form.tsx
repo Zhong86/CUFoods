@@ -56,11 +56,13 @@ export function CheckoutForm({ loggedIn, hasPhone }: { loggedIn: boolean; hasPho
     cart.slotMinutes < now + tenant.lead_time_minutes;
   const acceptsQris = Boolean(tenant.qris_image_url);
   const acceptsTransfer = Boolean(tenant.bank_account_number);
-  // an online method by default when the shop has one; a pre-order is paid online only
+  // cash only where the shop takes it, and never for a pre-order (paid online only);
+  // an online method by default when the shop has one
+  const acceptsCash = tenant.accepts_cash && !preOrder;
   const offeredPayments: PaymentMethod[] = [
     ...(acceptsQris ? ["qris" as const] : []),
     ...(acceptsTransfer ? ["transfer" as const] : []),
-    ...(preOrder ? [] : ["cash" as const]),
+    ...(acceptsCash ? ["cash" as const] : []),
   ];
   const payment: PaymentMethod | undefined =
     chosenPayment && offeredPayments.includes(chosenPayment) ? chosenPayment : offeredPayments[0];
@@ -142,12 +144,16 @@ export function CheckoutForm({ loggedIn, hasPhone }: { loggedIn: boolean; hasPho
             <b>{formatPoPickup(pickupDate, tenant)} WIB</b>
           </p>
         )}
-        {fulfillment && !preOrder && cart.slotMinutes !== null && !slotPassed && !freeTimeInvalid && (
-          <p className="rounded-lg bg-green-50 p-2 text-sm text-green-800">
-            {FULFILLMENT_OPTIONS.find((o) => o.value === fulfillment)?.label} · siap tepat pukul{" "}
-            <b>{formatSlot(cart.slotMinutes)} WIB</b> hari ini
-          </p>
-        )}
+        {fulfillment &&
+          !preOrder &&
+          cart.slotMinutes !== null &&
+          !slotPassed &&
+          !freeTimeInvalid && (
+            <p className="rounded-lg bg-green-50 p-2 text-sm text-green-800">
+              {FULFILLMENT_OPTIONS.find((o) => o.value === fulfillment)?.label} · siap tepat pukul{" "}
+              <b>{formatSlot(cart.slotMinutes)} WIB</b> hari ini
+            </p>
+          )}
       </section>
 
       <section className="card p-4">
@@ -179,7 +185,10 @@ export function CheckoutForm({ loggedIn, hasPhone }: { loggedIn: boolean; hasPho
         <div className="mt-3 space-y-1 border-t border-line pt-3 text-sm">
           <Row label="Subtotal" value={formatPrice(cart.subtotal)} />
           {needsAddress && (
-            <Row label="Ongkos antar" value={deliveryFee > 0 ? formatPrice(deliveryFee) : "Gratis"} />
+            <Row
+              label="Ongkos antar"
+              value={deliveryFee > 0 ? formatPrice(deliveryFee) : "Gratis"}
+            />
           )}
           <Row label="Total" value={formatPrice(total)} bold />
         </div>
@@ -187,7 +196,6 @@ export function CheckoutForm({ loggedIn, hasPhone }: { loggedIn: boolean; hasPho
 
       <section className="card space-y-2 p-4">
         <h2 className="text-sm font-semibold">Pembayaran</h2>
-        {/* shops without a QR or account only take cash, so there's nothing to choose */}
         {acceptsQris && (
           <PaymentOption
             checked={payment === "qris"}
@@ -206,13 +214,7 @@ export function CheckoutForm({ loggedIn, hasPhone }: { loggedIn: boolean; hasPho
             body={`Transfer ke ${tenant.bank_name} ${payWhen}, lalu unggah bukti bayar.`}
           />
         )}
-        {preOrder ? (
-          !payment && (
-            <p className="rounded-lg bg-amber-50 p-2 text-sm text-amber-900">
-              Pre-order dibayar online, tapi toko ini belum menambahkan QRIS atau rekening bank.
-            </p>
-          )
-        ) : (
+        {acceptsCash && (
           <PaymentOption
             checked={payment === "cash"}
             onSelect={() => setPayment("cash")}
@@ -220,6 +222,11 @@ export function CheckoutForm({ loggedIn, hasPhone }: { loggedIn: boolean; hasPho
             title="Tunai"
             body="Bayar langsung ke tenant saat menerima makanan."
           />
+        )}
+        {preOrder && !payment && (
+          <p className="rounded-lg bg-amber-50 p-2 text-sm text-amber-900">
+            Pre-order dibayar online, tapi toko ini belum menambahkan QRIS atau rekening bank.
+          </p>
         )}
         {preOrder && payment && (
           <p className="text-xs text-muted">

@@ -18,6 +18,8 @@ export interface OrderEvent {
   cancel_reason?: string | null;
   payment_method?: string;
   paid_at?: string | null;
+  payment_rejected_at?: string | null;
+  payment_reject_note?: string | null;
   received_at?: string | null;
   slot_at?: string;
 }
@@ -75,6 +77,22 @@ export function studentMessage(e: OrderEvent, shop: string, where: string): Orde
     default:
       return null;
   }
+}
+
+/** The shop rejected the student's payment proof: they need to send a proper one. */
+export function paymentRejectedMessage(e: OrderEvent, shop: string): OrderMessage {
+  const no = e.order_no ? ` #${e.order_no}` : "";
+  const why = e.payment_reject_note ? `: ${e.payment_reject_note}` : "";
+  return {
+    tone: "bad",
+    title: `Bukti bayar${no} ditolak`,
+    body: `${shop} menolak bukti bayarmu${why}. Unggah bukti yang benar di halaman Pesanan.`,
+  };
+}
+
+/** A proof was just rejected: unpaid again, with a fresh rejection time. */
+export function justRejected(e: OrderEvent, now = Date.now()): boolean {
+  return !e.paid_at && !!e.payment_rejected_at && now - Date.parse(e.payment_rejected_at) < 60_000;
 }
 
 const dayFormat = new Intl.DateTimeFormat("id-ID", { timeZone: TIME_ZONE, day: "numeric", month: "short" });

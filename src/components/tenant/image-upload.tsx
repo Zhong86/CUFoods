@@ -13,23 +13,36 @@ const MAX_INPUT_BYTES = 15 * 1024 * 1024;
 /**
  * Uploads straight from the browser to the tenant's storage folder (RLS allows only
  * the owner), then submits the public URL with the form as `image_url`.
+ * Without a tenant yet (creating the shop), the resized image is kept in the browser
+ * and submitted as the file `fileName`, for the server to store once the shop exists.
  */
 export function ImageUpload({
   tenantId,
   name,
   initialUrl,
   qr = false,
+  fileName = "image_file",
 }: {
-  tenantId: string;
+  tenantId: string | null;
   name: string;
   initialUrl: string | null;
   /** a QR code: shown whole in a square, kept sharp enough to scan */
   qr?: boolean;
+  /** form field for the file when there is no tenant yet */
+  fileName?: string;
 }) {
   const [url, setUrl] = useState(initialUrl);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
+  const kept = useRef<HTMLInputElement>(null);
+  const deferred = tenantId === null;
+
+  function clear() {
+    if (url?.startsWith("blob:")) URL.revokeObjectURL(url);
+    if (kept.current) kept.current.value = "";
+    setUrl(null);
+  }
 
   async function upload(file: File) {
     setError(null);
@@ -40,6 +53,15 @@ export function ImageUpload({
     try {
       const blob = qr ? await resizeImage(file, 1000, 0.95) : await resizeImage(file);
       const ext = blob.type === "image/webp" ? "webp" : "jpg";
+      if (deferred) {
+        // submitted with the form: a file input can only be filled through a DataTransfer
+        const transfer = new DataTransfer();
+        transfer.items.add(new File([blob], `upload.${ext}`, { type: blob.type }));
+        kept.current!.files = transfer.files;
+        if (url?.startsWith("blob:")) URL.revokeObjectURL(url);
+        setUrl(URL.createObjectURL(blob));
+        return;
+      }
       const path = `${tenantId}/${crypto.randomUUID()}.${ext}`;
       const supabase = createClient();
       const { error: uploadError } = await supabase.storage
@@ -57,7 +79,10 @@ export function ImageUpload({
 
   return (
     <div>
-      <input type="hidden" name="image_url" value={url ?? ""} />
+      <input type="hidden" name="image_url" value={deferred ? "" : (url ?? "")} />
+      {deferred && (
+        <input ref={kept} type="file" name={fileName} className="hidden" tabIndex={-1} />
+      )}
       <div className="relative">
         <button
           type="button"
@@ -97,7 +122,7 @@ export function ImageUpload({
           <button
             type="button"
             aria-label="Hapus foto"
-            onClick={() => setUrl(null)}
+            onClick={clear}
             className="absolute top-2 right-2 grid size-7 place-items-center rounded-full bg-white/90 shadow hover:bg-white"
           >
             <X className="size-4" />

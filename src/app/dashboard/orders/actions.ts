@@ -31,6 +31,22 @@ export async function setOrderStatus(
   return {};
 }
 
+/** The proof isn't proper (a random image, the wrong amount…): back to unpaid, with why. */
+export async function rejectPayment(orderId: string, note: string): Promise<{ error?: string }> {
+  const user = await getCurrentUser();
+  if (user?.role !== "tenant") return { error: "Hanya pemilik toko yang bisa mengubah pesanan." };
+  const reason = note.trim().slice(0, 200);
+  if (!reason) return { error: "Tulis alasannya agar pelanggan tahu apa yang salah." };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("reject_payment_proof", {
+    p_order_id: orderId,
+    p_note: reason,
+  });
+  if (error) return { error: "Bukti bayar ini sudah berubah. Muat ulang halaman." };
+  revalidatePath("/dashboard");
+  return {};
+}
+
 /** The tenant has sorted out a student's report (refund, re-delivery, …). */
 export async function resolveIssue(orderId: string): Promise<{ error?: string }> {
   const user = await getCurrentUser();

@@ -2,6 +2,7 @@
 // so users get a friendly message instead of a database error.
 import type { Tenant } from "./types";
 import { timeToMinutes } from "./scheduling";
+import { tenantImagePrefix } from "./storage";
 
 export const SLOT_INTERVALS = [10, 15, 20, 30, 45, 60] as const;
 
@@ -172,4 +173,65 @@ const SETTINGS_KEYS = [
 
 export function pickSettings(tenant: ShopSettings): ShopSettings {
   return Object.fromEntries(SETTINGS_KEYS.map((k) => [k, tenant[k]])) as ShopSettings;
+}
+
+export type ShopPayment = Pick<
+  Tenant,
+  "accepts_cash" | "qris_image_url" | "bank_name" | "bank_account_number" | "bank_account_holder"
+>;
+
+/** Largest QRIS image sent with the new-shop form (the bucket allows 2 MB). */
+export const MAX_QRIS_BYTES = 2 * 1024 * 1024;
+
+/**
+ * Cash / QRIS / transfer, at least one. `tenantId` is null while creating the shop: the
+ * QRIS image then arrives as a file (`qris_file`) to store once the shop exists, instead
+ * of an uploaded URL.
+ */
+export function parsePayment(
+  fd: FormData,
+  tenantId: string | null,
+): Result<ShopPayment & { qrisFile: File | null }> {
+  const useQris = bool(fd, "use_qris");
+  const useBank = bool(fd, "use_bank");
+  const url = text(fd, "image_url") || null;
+  const file = fd.get("qris_file");
+  const qrisFile = useQris && file instanceof File && file.size > 0 ? file : null;
+  const field = (key: string, max: number) => text(fd, key).slice(0, max) || null;
+  const data = {
+    accepts_cash: bool(fd, "accepts_cash"),
+    qris_image_url: useQris ? url : null,
+    bank_name: useBank ? field("bank_name", 40) : null,
+    bank_account_number: useBank ? field("bank_account_number", 30) : null,
+    bank_account_holder: useBank ? field("bank_account_holder", 80) : null,
+    qrisFile,
+  };
+
+  if (!data.accepts_cash && !useQris && !useBank) {
+    return { ok: false, error: "Pilih minimal satu cara bayar: tunai, QRIS atau transfer." };
+  }
+  if (useQris) {
+    if (
+      tenantId &&
+      data.qris_image_url &&
+      !data.qris_image_url.startsWith(tenantImagePrefix(tenantId))
+    ) {
+      return { ok: false, error: "Unggah ulang gambar QRIS." };
+    }
+    if (!data.qris_image_url && !qrisFile) {
+      return { ok: false, error: "Unggah gambar QRIS tokomu." };
+    }
+    if (qrisFile && (!qrisFile.type.startsWith("image/") || qrisFile.size > MAX_QRIS_BYTES)) {
+      return { ok: false, error: "Gambar QRIS harus berupa gambar, maks. 2 MB." };
+    }
+  }
+  if (useBank) {
+    if (!data.bank_name || !data.bank_account_number || !data.bank_account_holder) {
+      return { ok: false, error: "Isi nama bank, nomor rekening dan atas nama." };
+    }
+    if (!/^[0-9 -]{5,30}$/.test(data.bank_account_number)) {
+      return { ok: false, error: "Nomor rekening hanya boleh berisi angka." };
+    }
+  }
+  return { ok: true, data };
 }

@@ -5,7 +5,11 @@ import clsx from "clsx";
 import { AlertTriangle, Bike, Footprints, MessageCircle, UtensilsCrossed, Wallet } from "lucide-react";
 import { LiveOrders } from "@/components/live-orders";
 import { OrderStatusBadge } from "@/components/order-status-badge";
-import { OrderActions, ResolveIssueButton } from "@/components/tenant/order-actions";
+import {
+  OrderActions,
+  RejectPaymentButton,
+  ResolveIssueButton,
+} from "@/components/tenant/order-actions";
 import { shopStatus } from "@/components/tenant/shop-status";
 import { TenantTour } from "@/components/tenant/tenant-tour";
 import { requireRole } from "@/lib/auth";
@@ -372,19 +376,39 @@ function PaymentBadge({ order }: { order: ShopOrder }) {
     return <p className="text-xs text-muted">💵 Tunai</p>;
   }
   const label = PAYMENT_LABEL[order.payment_method];
-  if (!order.paid_at) return <p className="text-xs text-amber-700">⏳ {label} · belum ada bukti</p>;
-  return (
-    <p className="text-xs text-green-700">
-      ✅ {label} · bukti {timeFormat.format(new Date(order.paid_at))}
-      {order.proof_url && (
-        <>
-          {" · "}
-          <a href={order.proof_url} target="_blank" rel="noreferrer" className="font-semibold underline">
-            Lihat bukti
-          </a>
-        </>
-      )}
+  // shown until a new proof comes in, and after it as a warning for the shop
+  const rejected = order.payment_reject_count > 0 && (
+    <p className="text-xs text-red-700">
+      ⛔ Bukti ditolak{order.payment_reject_count > 1 && ` ${order.payment_reject_count}×`}
+      {order.payment_reject_note && `: “${order.payment_reject_note}”`}
     </p>
+  );
+  if (!order.paid_at) {
+    return (
+      <>
+        {rejected}
+        <p className="text-xs text-amber-700">
+          ⏳ {label} · {order.payment_rejected_at ? "menunggu bukti baru" : "belum ada bukti"}
+        </p>
+      </>
+    );
+  }
+  return (
+    <>
+      {rejected}
+      <p className="text-xs text-green-700">
+        ✅ {label} · bukti {timeFormat.format(new Date(order.paid_at))}
+        {order.proof_url && (
+          <>
+            {" · "}
+            <a href={order.proof_url} target="_blank" rel="noreferrer" className="font-semibold underline">
+              Lihat bukti
+            </a>
+          </>
+        )}
+      </p>
+      {isActive(order.status) && <RejectPaymentButton orderId={order.id} />}
+    </>
   );
 }
 

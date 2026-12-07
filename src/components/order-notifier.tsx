@@ -6,7 +6,12 @@ import Link from "next/link";
 import clsx from "clsx";
 import { BellRing, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
-import { studentMessage, type OrderEvent } from "@/lib/order-messages";
+import {
+  justRejected,
+  paymentRejectedMessage,
+  studentMessage,
+  type OrderEvent,
+} from "@/lib/order-messages";
 import { enablePush, needsHomeScreen, showLocalNotification } from "@/lib/push-client";
 
 interface Toast {
@@ -55,7 +60,9 @@ export function OrderNotifier({ studentId }: { studentId: string }) {
       .maybeSingle<{ tenant: { name: string; location: string | null; address: string | null } | null }>();
     const shop = data?.tenant?.name ?? "Toko";
     const where = data?.tenant?.location ?? data?.tenant?.address ?? shop;
-    const message = studentMessage(event, shop, where);
+    const message = justRejected(event)
+      ? paymentRejectedMessage(event, shop)
+      : studentMessage(event, shop, where);
     if (!message) return;
 
     const key = Date.now() + Math.random();
@@ -77,9 +84,10 @@ export function OrderNotifier({ studentId }: { studentId: string }) {
         (payload) => {
           const next = payload.new as OrderEvent;
           const before = payload.old as Partial<OrderEvent>;
-          // only status changes (not e.g. "sudah bayar"); old.status is present when the
-          // table's replica identity includes it, otherwise every update is treated as new
-          if (before.status && before.status === next.status) return;
+          // only status changes (not e.g. "sudah bayar"), or a rejected payment proof;
+          // old.status is present when the table's replica identity includes it,
+          // otherwise every update is treated as new
+          if (before.status && before.status === next.status && !justRejected(next)) return;
           onChange(next);
         },
       )
