@@ -41,14 +41,50 @@ export async function deleteTenant(tenantId: string): Promise<{ error?: string }
     };
   }
 
-  // best effort: a leftover file is harmless, the shop is already gone
-  const files = (data ?? []) as { bucket: string; path: string }[];
+  await removeFiles(supabase, (data ?? []) as { bucket: string; path: string }[]);
+
+  updateTag(CATALOG_TAG);
+  revalidatePath("/admin");
+  revalidatePath("/admin/monitoring");
+  return {};
+}
+
+/** Remove uploaded files a delete returned (best effort: a leftover file is harmless). */
+async function removeFiles(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  files: { bucket: string; path: string }[],
+) {
   for (const bucket of new Set(files.map((f) => f.bucket))) {
     const paths = files.filter((f) => f.bucket === bucket).map((f) => f.path);
     await supabase.storage.from(bucket).remove(paths);
   }
+}
+
+/**
+ * Delete an account with everything it made: its orders, its shop (with that shop's
+ * orders, menu and files), reviews, cart and sign-in. Admin accounts can't be deleted.
+ * Can't be undone.
+ */
+export async function deleteAccount(userId: string): Promise<{ error?: string }> {
+  const user = await getCurrentUser();
+  if (user?.role !== "admin") redirect("/");
+
+  const supabase = await createClient();
+  // admin_delete_account re-checks the admin role and returns the files left behind
+  const { data, error } = await supabase.rpc("admin_delete_account", { p_user_id: userId });
+  if (error) {
+    return {
+      error: error.message.includes("Admin accounts")
+        ? "Akun admin tidak bisa dihapus di sini."
+        : error.message.includes("own account")
+          ? "Kamu tidak bisa menghapus akunmu sendiri."
+          : "Gagal menghapus akun. Coba lagi.",
+    };
+  }
+  await removeFiles(supabase, (data ?? []) as { bucket: string; path: string }[]);
 
   updateTag(CATALOG_TAG);
   revalidatePath("/admin");
+  revalidatePath("/admin/monitoring");
   return {};
 }

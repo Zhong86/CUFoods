@@ -692,4 +692,44 @@ select public.forget_push_subscription('https://push.example.test/abc');
 select pg_temp.check('signing out forgets the browser', (select count(*) from public.push_subscriptions) = 0);
 reset role;
 
+\echo '-- admin monitoring'
+create temp table pasta_shop as select id from public.tenants where slug = 'pasta-villa';
+create temp table sari_user as select id from auth.users where email = 'sari@cufoods.test';
+create temp table pasta_user as select id from auth.users where email = 'pasta@cufoods.test';
+grant select on pasta_shop, sari_user, pasta_user to authenticated;
+select pg_temp.act_as('andi@cufoods.test');
+set role authenticated;
+select pg_temp.fails_with('a student cannot read the monitoring lists',
+  $$select * from public.admin_list_users()$$, 'Only admins');
+select pg_temp.fails_with('a student cannot delete accounts',
+  format($$select public.admin_delete_account(%L)$$, (select id from sari_user)), 'Only admins');
+reset role;
+select pg_temp.act_as('admin@cufoods.test');
+set role authenticated;
+select pg_temp.check('daily counts cover the asked days, today last',
+  (select count(*) = 7 and max(day) = (now() at time zone 'Asia/Jakarta')::date from public.admin_daily_counts(7))
+  and (select users >= 8 from public.admin_daily_counts(7) where day = (now() at time zone 'Asia/Jakarta')::date));
+select pg_temp.check('accounts are listed with their email and can be searched',
+  (select count(*) = 1 and bool_and(email = 'sari@cufoods.test' and total_count = 1)
+   from public.admin_list_users('sari')));
+select pg_temp.check('the list filters by role',
+  (select bool_and(role = 'tenant') and count(*) > 0 from public.admin_list_users('', 'tenant')));
+select pg_temp.check('shops are listed with their owner''s email',
+  (select owner_email = 'pasta@cufoods.test' from public.admin_list_tenants('pasta')));
+select pg_temp.check('orders are listed and filter by status',
+  (select count(*) > 0 and bool_and(status = 'completed') from public.admin_list_orders('', 'completed')));
+select pg_temp.fails_with('an admin cannot delete their own account',
+  format($$select public.admin_delete_account(%L)$$, auth.uid()), 'your own account');
+select count(*) from public.admin_delete_account((select id from sari_user)) \g /dev/null
+select count(*) from public.admin_delete_account((select id from pasta_user)) \g /dev/null
+reset role;
+select pg_temp.check('a deleted student''s orders go with the account',
+  not exists (select 1 from auth.users where id = (select id from sari_user))
+  and not exists (select 1 from public.profiles where id = (select id from sari_user))
+  and not exists (select 1 from public.orders where student_id = (select id from sari_user)));
+select pg_temp.check('a deleted owner''s shop and its orders go too',
+  not exists (select 1 from auth.users where email = 'pasta@cufoods.test')
+  and not exists (select 1 from public.tenants where id = (select id from pasta_shop))
+  and not exists (select 1 from public.orders where tenant_id = (select id from pasta_shop)));
+
 \echo 'all checks passed'
