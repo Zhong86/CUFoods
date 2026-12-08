@@ -67,6 +67,24 @@ export function ProfileFields({ initial }: { initial?: Partial<ShopProfile> }) {
           />
         </div>
       </label>
+      <label className="block text-xs text-muted">
+        Deskripsi
+        <textarea
+          name="description"
+          rows={2}
+          maxLength={500}
+          defaultValue={initial?.description ?? ""}
+          placeholder="Apa yang spesial dari makananmu?"
+          className="input mt-1 text-sm text-ink"
+        />
+      </label>
+      <TextInput
+        label="WhatsApp toko (untuk mahasiswa)"
+        name="contact_phone"
+        type="tel"
+        defaultValue={initial?.contact_phone ?? ""}
+        placeholder="08xx…"
+      />
       <div className="block text-xs text-muted">
         <span className="mb-1 block">Lokasi toko di peta</span>
         <div className="text-ink">
@@ -79,24 +97,6 @@ export function ProfileFields({ initial }: { initial?: Partial<ShopProfile> }) {
         defaultValue={initial?.location ?? ""}
         placeholder="contoh: Food court lantai 1, stan 4"
       />
-      <TextInput
-        label="WhatsApp toko (untuk mahasiswa)"
-        name="contact_phone"
-        type="tel"
-        defaultValue={initial?.contact_phone ?? ""}
-        placeholder="08xx…"
-      />
-      <label className="block text-xs text-muted">
-        Deskripsi
-        <textarea
-          name="description"
-          rows={2}
-          maxLength={500}
-          defaultValue={initial?.description ?? ""}
-          placeholder="Apa yang spesial dari makananmu?"
-          className="input mt-1 text-sm text-ink"
-        />
-      </label>
     </div>
   );
 }
