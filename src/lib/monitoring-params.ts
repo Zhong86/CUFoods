@@ -10,6 +10,9 @@ export const TABS = {
 export type Tab = keyof typeof TABS;
 
 export const RANGES = [7, 30] as const;
+
+/** Rows per page of the monitoring tables. */
+export const MONITOR_PAGE_SIZE = 25;
 export const ROLES: { value: Role; label: string }[] = [
   { value: "student", label: "Mahasiswa" },
   { value: "tenant", label: "Tenant" },

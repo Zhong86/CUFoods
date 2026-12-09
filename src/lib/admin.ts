@@ -3,8 +3,6 @@
 import type { Fulfillment, OrderStatus, PaymentMethod, Role } from "./types";
 import { createClient } from "./supabase/server";
 
-export const MONITOR_PAGE_SIZE = 25;
-
 export interface DailyCount {
   day: string;
   tenants: number;
@@ -59,60 +57,70 @@ export interface AdminOrderRow {
   created_at: string;
 }
 
-export interface Page<T> {
-  rows: T[];
-  /** all matches, across pages */
-  total: number;
-}
-
-async function list<T>(fn: string, args: Record<string, unknown>, page: number): Promise<Page<T>> {
-  const supabase = await createClient();
-  const { data } = await supabase.rpc(fn, {
-    ...args,
-    p_limit: MONITOR_PAGE_SIZE,
-    p_offset: (page - 1) * MONITOR_PAGE_SIZE,
-  });
-  const rows = (data ?? []) as (T & { total_count: number })[];
-  return { rows, total: rows[0]?.total_count ?? 0 };
-}
-
 /** A safety cap on one export. */
 export const MAX_EXPORT_ROWS = 50_000;
 
-/** Every match, fetched 100 at a time (the most one call returns), for the CSV export. */
-async function listAll<T>(fn: string, args: Record<string, unknown>): Promise<T[]> {
+/** Most rows of each list the monitoring page loads; the CSV export has everything. */
+export const MONITOR_LOAD_LIMIT = 5_000;
+
+/**
+ * Every match, newest first, up to `max`. The functions return at most 100 rows a call:
+ * the first call tells how many there are, then the rest are fetched in parallel.
+ */
+async function listAll<T>(
+  fn: string,
+  args: Record<string, unknown>,
+  max = MAX_EXPORT_ROWS,
+): Promise<{ rows: T[]; total: number }> {
   const supabase = await createClient();
-  const all: T[] = [];
-  for (let offset = 0; offset < MAX_EXPORT_ROWS; offset += 100) {
+  const page = async (offset: number) => {
     const { data, error } = await supabase.rpc(fn, { ...args, p_limit: 100, p_offset: offset });
     if (error) throw new Error(error.message);
-    const rows = (data ?? []) as T[];
-    all.push(...rows);
-    if (rows.length < 100) break;
-  }
-  return all;
+    return (data ?? []) as (T & { total_count: number })[];
+  };
+  const first = await page(0);
+  const total = first[0]?.total_count ?? 0;
+  const offsets = [];
+  for (let offset = 100; offset < Math.min(total, max); offset += 100) offsets.push(offset);
+  const rest = await Promise.all(offsets.map(page));
+  return { rows: [first, ...rest].flat().slice(0, max), total };
 }
 
-export function exportTenants(search: string) {
-  return listAll<AdminTenantRow>("admin_list_tenants", { p_search: search });
+export async function exportTenants(search: string) {
+  return (await listAll<AdminTenantRow>("admin_list_tenants", { p_search: search })).rows;
 }
 
-export function exportUsers(search: string, role: Role | null) {
-  return listAll<AdminUserRow>("admin_list_users", { p_search: search, p_role: role });
+export async function exportUsers(search: string, role: Role | null) {
+  return (await listAll<AdminUserRow>("admin_list_users", { p_search: search, p_role: role })).rows;
 }
 
-export function exportOrders(search: string, status: OrderStatus | null) {
-  return listAll<AdminOrderRow>("admin_list_orders", { p_search: search, p_status: status });
+export async function exportOrders(search: string, status: OrderStatus | null) {
+  return (await listAll<AdminOrderRow>("admin_list_orders", { p_search: search, p_status: status }))
+    .rows;
 }
 
-export function listTenants(search: string, page: number) {
-  return list<AdminTenantRow>("admin_list_tenants", { p_search: search }, page);
+export interface Loaded<T> {
+  rows: T[];
+  /** how many exist; more than rows.length when the list hit MONITOR_LOAD_LIMIT */
+  total: number;
 }
 
-export function listUsers(search: string, role: Role | null, page: number) {
-  return list<AdminUserRow>("admin_list_users", { p_search: search, p_role: role }, page);
+export interface MonitoringData {
+  /** the last 30 days, oldest first (the 7-day view is its tail) */
+  daily: DailyCount[];
+  tenants: Loaded<AdminTenantRow>;
+  users: Loaded<AdminUserRow>;
+  orders: Loaded<AdminOrderRow>;
 }
 
-export function listOrders(search: string, status: OrderStatus | null, page: number) {
-  return list<AdminOrderRow>("admin_list_orders", { p_search: search, p_status: status }, page);
+/** Everything /admin/monitoring shows, in one go: tabs, ranges and search then work offline. */
+export async function getMonitoringData(): Promise<MonitoringData> {
+  const all = { p_search: "" };
+  const [daily, tenants, users, orders] = await Promise.all([
+    getDailyCounts(30),
+    listAll<AdminTenantRow>("admin_list_tenants", all, MONITOR_LOAD_LIMIT),
+    listAll<AdminUserRow>("admin_list_users", all, MONITOR_LOAD_LIMIT),
+    listAll<AdminOrderRow>("admin_list_orders", all, MONITOR_LOAD_LIMIT),
+  ]);
+  return { daily, tenants, users, orders };
 }
