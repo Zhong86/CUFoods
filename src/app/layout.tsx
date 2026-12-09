@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
 import { Geist, Geist_Mono, Marcellus } from "next/font/google";
 import { CartBar } from "@/components/cart-bar";
@@ -39,7 +40,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           <Navbar />
           <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6">{children}</main>
           <Footer />
-          <CartBar />
+          {/* reads the URL, which a page with [params] only knows at request time */}
+          <Suspense fallback={null}>
+            <CartBar />
+          </Suspense>
         </CartProvider>
       </body>
     </html>
