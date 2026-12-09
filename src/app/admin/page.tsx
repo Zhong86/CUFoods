@@ -77,6 +77,12 @@ function TenantRow({ tenant }: { tenant: TenantWithOwner }) {
             Lihat
           </Link>
         )}
+        <Link
+          href={`/admin/tenants/${tenant.id}`}
+          className="text-sm text-brand-600 hover:underline"
+        >
+          Kelola
+        </Link>
         <form action={setTenantApproval.bind(null, tenant.id, !tenant.is_approved)}>
           <button
             type="submit"

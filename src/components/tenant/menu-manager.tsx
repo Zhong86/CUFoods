@@ -28,6 +28,8 @@ type Editing = MenuItem | "new" | null;
 interface MenuShop extends Pick<Tenant, "id" | "open_time" | "close_time"> {
   /** has QRIS or a bank account: needed for PO items, which are paid first */
   paysOnline: boolean;
+  /** where the shop's payment settings are: its own Pengaturan, or the admin's page */
+  settingsHref?: string;
 }
 
 const TYPES: { value: MenuType; label: string; body: string; Icon: typeof Repeat }[] = [
@@ -164,7 +166,7 @@ function MenuRow({
           label={item.is_available ? "Sembunyikan dari menu" : "Tampilkan di menu"}
           disabled={pending}
           onClick={() =>
-            startTransition(() => setItemAvailable(item.id, !item.is_available))
+            startTransition(() => setItemAvailable(item.id, !item.is_available, shop.id))
           }
         >
           {item.is_available ? <Eye className="size-4" /> : <EyeOff className="size-4" />}
@@ -180,7 +182,7 @@ function MenuRow({
             if (!confirm(`Hapus "${item.name}"? Ini tidak bisa dibatalkan.`)) return;
             setError(null);
             startTransition(async () => {
-              const result = await deleteMenuItem(item.id);
+              const result = await deleteMenuItem(item.id, shop.id);
               if (result.error) setError(result.error);
             });
           }}
@@ -249,6 +251,8 @@ function ItemEditor({
         </button>
       </div>
       {item && <input type="hidden" name="id" value={item.id} />}
+      {/* which shop: only used when an admin edits another shop's menu */}
+      <input type="hidden" name="shop_id" value={shop.id} />
       <input type="hidden" name="is_available" value={String(available)} />
       <input type="hidden" name="menu_type" value={menuType} />
 
@@ -351,7 +355,7 @@ function PoFields({
       {!shop.paysOnline && (
         <p className="rounded-lg bg-amber-50 p-2 text-xs text-amber-900">
           Pesanan PO dibayar sebelum kamu terima, jadi tokomu perlu QRIS atau rekening bank.{" "}
-          <Link href="/dashboard/settings" className="font-medium underline">
+          <Link href={shop.settingsHref ?? "/dashboard/settings"} className="font-medium underline">
             Atur pembayaran
           </Link>
         </p>

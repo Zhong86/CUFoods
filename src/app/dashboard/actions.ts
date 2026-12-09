@@ -7,6 +7,7 @@ import type { FormState } from "@/app/auth/actions";
 import { getCurrentUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { getOwnedTenant } from "@/lib/tenants";
+import { actingShop, revalidateShop } from "@/lib/acting-shop";
 import { parsePayment, parseShopProfile, parseShopSettings } from "@/lib/tenant-form";
 import { formatSlot } from "@/lib/scheduling";
 import { translateGuardError } from "@/lib/slot-rules";
@@ -95,14 +96,14 @@ export async function createShop(_prev: FormState, fd: FormData): Promise<FormSt
 }
 
 export async function updateShopProfile(_prev: FormState, fd: FormData): Promise<FormState> {
-  const user = await requireTenantUser();
+  const shop = await actingShop(fd.get("shop_id"));
   const values = formValues(fd);
   const profile = parseShopProfile(fd);
   if (!profile.ok) return { values, error: profile.error };
 
   const supabase = await createClient();
   const save = (data: Partial<typeof profile.data>) =>
-    supabase.from("tenants").update(data).eq("owner_id", user.id);
+    supabase.from("tenants").update(data).eq("id", shop.id);
   let { error } = await save(profile.data);
   // database without the reviews/contact migration yet: save everything but the WhatsApp
   if (error?.code === "PGRST204" && error.message.includes("contact_phone")) {
@@ -111,31 +112,31 @@ export async function updateShopProfile(_prev: FormState, fd: FormData): Promise
   if (error) return { values, error: uniqueError(error) };
 
   updateTag(CATALOG_TAG);
-  revalidatePath("/dashboard", "layout");
+  revalidateShop(shop.id);
   return { values: { ...values, slug: profile.data.slug }, message: "Detail toko disimpan." };
 }
 
 export async function updateShopSettings(_prev: FormState, fd: FormData): Promise<FormState> {
-  const user = await requireTenantUser();
+  const shop = await actingShop(fd.get("shop_id"));
   const settings = parseShopSettings(fd);
   if (!settings.ok) return { error: settings.error };
 
   const supabase = await createClient();
-  const { error } = await supabase.from("tenants").update(settings.data).eq("owner_id", user.id);
+  const { error } = await supabase.from("tenants").update(settings.data).eq("id", shop.id);
   if (error) return { error: translateGuardError(error.message) };
 
   updateTag(CATALOG_TAG);
-  revalidatePath("/dashboard", "layout");
+  revalidateShop(shop.id);
   return { message: "Pengaturan disimpan." };
 }
 
-/** Open/close the shop for orders without waiting on an admin. */
-export async function setShopOpen(isActive: boolean) {
-  const user = await requireTenantUser();
+/** Open/close the shop for orders without waiting on an admin (`shopId`: admin only). */
+export async function setShopOpen(isActive: boolean, shopId?: string) {
+  const shop = await actingShop(shopId);
   const supabase = await createClient();
-  await supabase.from("tenants").update({ is_active: isActive }).eq("owner_id", user.id);
+  await supabase.from("tenants").update({ is_active: isActive }).eq("id", shop.id);
   updateTag(CATALOG_TAG);
-  revalidatePath("/dashboard", "layout");
+  revalidateShop(shop.id);
 }
 
 /**
@@ -145,10 +146,9 @@ export async function setShopOpen(isActive: boolean) {
 export async function setSlotQuota(
   minutes: number,
   quota: number | null,
+  shopId?: string,
 ): Promise<{ error?: string }> {
-  const user = await requireTenantUser();
-  const tenant = await getOwnedTenant(user.id);
-  if (!tenant) return { error: "Toko tidak ditemukan." };
+  const tenant = await actingShop(shopId);
   if (!Number.isInteger(minutes) || minutes < 0 || minutes >= 24 * 60) {
     return { error: "Slot tidak valid." };
   }
@@ -167,15 +167,13 @@ export async function setSlotQuota(
   if (error) return { error: translateGuardError(error.message) };
 
   updateTag(CATALOG_TAG);
-  revalidatePath("/dashboard/settings");
+  revalidateShop(tenant.id);
   return {};
 }
 
 /** Save the shop's QRIS image and bank account; empty fields remove them. */
 export async function savePayment(_prev: FormState, fd: FormData): Promise<FormState> {
-  const user = await requireTenantUser();
-  const tenant = await getOwnedTenant(user.id);
-  if (!tenant) return { error: "Toko tidak ditemukan." };
+  const tenant = await actingShop(fd.get("shop_id"));
   const values = formValues(fd);
 
   const payment = parsePayment(fd, tenant.id);
@@ -213,7 +211,7 @@ export async function savePayment(_prev: FormState, fd: FormData): Promise<FormS
   }
 
   updateTag(CATALOG_TAG);
-  revalidatePath("/dashboard", "layout");
+  revalidateShop(tenant.id);
   return {
     values,
     message: online

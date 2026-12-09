@@ -292,7 +292,13 @@ function TenantTable({ rows }: { rows: AdminTenantRow[] }) {
           <td className="px-4 py-2 tabular-nums">{t.order_count}</td>
           <td className="px-4 py-2 text-xs whitespace-nowrap text-muted">{when(t.created_at)}</td>
           <td className="px-4 py-2">
-            <div className="flex flex-wrap justify-end">
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              <Link
+                href={`/admin/tenants/${t.id}`}
+                className="text-sm text-brand-600 hover:underline"
+              >
+                Kelola
+              </Link>
               <DeleteTenantButton tenantId={t.id} name={t.name} />
             </div>
           </td>

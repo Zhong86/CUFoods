@@ -51,6 +51,7 @@ export function TenantSettings({
   return (
     <div className="grid gap-6 lg:grid-cols-[380px_1fr]">
       <form onSubmit={submit} className="card space-y-5 p-5">
+        <input type="hidden" name="shop_id" value={initial.id} />
         <SettingsFields
           value={settings}
           onChange={setSettings}
@@ -91,6 +92,7 @@ export function TenantSettings({
                 upcoming={isUpcoming(s.minutes)}
                 closedForOrders={now !== null && s.minutes < now + settings.lead_time_minutes}
                 editable={scheduleSaved}
+                shopId={initial.id}
               />
             ))}
           </ul>
@@ -105,11 +107,13 @@ function SlotCard({
   upcoming,
   closedForOrders,
   editable,
+  shopId,
 }: {
   slot: SlotAvailability;
   upcoming: boolean;
   closedForOrders: boolean;
   editable: boolean;
+  shopId: string;
 }) {
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -120,7 +124,7 @@ function SlotCard({
   function save(quota: number | null) {
     setError(null);
     startTransition(async () => {
-      const result = await setSlotQuota(slot.minutes, quota);
+      const result = await setSlotQuota(slot.minutes, quota, shopId);
       if (result.error) setError(result.error);
     });
   }

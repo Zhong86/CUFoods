@@ -17,6 +17,7 @@ export function PaymentForm({ tenantId, initial }: { tenantId: string; initial: 
   return (
     <form onSubmit={submit} className="card space-y-4 p-5">
       <h2 className="font-semibold">Pembayaran</h2>
+      <input type="hidden" name="shop_id" value={tenantId} />
       <PaymentFields tenantId={tenantId} initial={initial} values={state.values} />
       <FormAlert state={state} />
       <SubmitButton pending={pending}>Simpan pembayaran</SubmitButton>

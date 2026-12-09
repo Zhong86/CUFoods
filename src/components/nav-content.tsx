@@ -35,6 +35,7 @@ const LINKS: Record<Role | "guest", { href: string; label: string; exact?: boole
     { href: "/", label: "Makanan" },
     { href: "/orders", label: "Pesanan saya", tour: "nav-orders" },
     { href: "/admin", label: "Persetujuan", exact: true },
+    { href: "/admin/tenants", label: "Kelola toko" },
     { href: "/admin/monitoring", label: "Monitoring" },
   ],
 };

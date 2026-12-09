@@ -36,7 +36,7 @@ export function ShopStatus({ tenant }: { tenant: Tenant }) {
         <p className="text-sm opacity-80">{status.body}</p>
       </div>
       {tenant.is_approved && (
-        <form action={setShopOpen.bind(null, !tenant.is_active)}>
+        <form action={setShopOpen.bind(null, !tenant.is_active, tenant.id)}>
           <button
             type="submit"
             className="rounded-lg bg-white px-3 py-1.5 text-sm font-semibold shadow-sm hover:bg-zinc-50"

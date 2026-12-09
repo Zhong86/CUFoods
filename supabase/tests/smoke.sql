@@ -647,6 +647,30 @@ where student_id = (select id from auth.users where email = 'andi@cufoods.test')
 update public.tenants set uses_slots = true, lead_time_minutes = :bistro_lead, free_delivery_min_items = 0
 where slug = 'local-bites-bistro';
 
+\echo '-- admin manages shops'
+select pg_temp.act_as('admin@cufoods.test');
+set role authenticated;
+insert into public.menu_items (tenant_id, name, price)
+values ('d0000000-0000-4000-8000-000000000002', 'Es Teh Admin', 5000);
+select pg_temp.check('an admin adds a menu item to any shop',
+  exists (select 1 from public.menu_items where name = 'Es Teh Admin'));
+update public.menu_items set price = 6000 where name = 'Es Teh Admin';
+delete from public.menu_items where name = 'Es Teh Admin';
+select pg_temp.check('an admin edits and deletes it again',
+  not exists (select 1 from public.menu_items where name = 'Es Teh Admin'));
+select pg_temp.check('an admin reads any shop''s orders',
+  (select count(distinct tenant_id) > 1 from public.orders));
+update public.tenants set description = 'Diubah admin' where id = 'd0000000-0000-4000-8000-000000000002';
+select pg_temp.check('an admin changes a shop''s settings',
+  (select description = 'Diubah admin' from public.tenants where id = 'd0000000-0000-4000-8000-000000000002'));
+reset role;
+select pg_temp.act_as('andi@cufoods.test');
+set role authenticated;
+select pg_temp.fails_with('a student still cannot add menu items',
+  $$insert into public.menu_items (tenant_id, name, price) values ('d0000000-0000-4000-8000-000000000002', 'Bukan menuku', 1000)$$,
+  'row-level security');
+reset role;
+
 \echo '-- admin deletes a shop'
 -- Bake Shop has orders (with items, a review-able history and payment proofs), menu and carts
 insert into storage.objects (bucket_id, name) values

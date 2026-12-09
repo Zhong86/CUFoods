@@ -1,23 +1,17 @@
 "use server";
 
-import { redirect } from "next/navigation";
-import { revalidatePath, updateTag } from "next/cache";
+import { updateTag } from "next/cache";
 import { CATALOG_TAG } from "@/lib/catalog";
 import type { FormState } from "@/app/auth/actions";
-import { getCurrentUser } from "@/lib/auth";
 import { parseMenuItem } from "@/lib/menu-form";
 import { translateGuardError } from "@/lib/slot-rules";
 import { MENU_BUCKET, storagePathFromUrl } from "@/lib/storage";
 import { createClient } from "@/lib/supabase/server";
-import { getOwnedTenant } from "@/lib/tenants";
+import { actingShop, revalidateShop } from "@/lib/acting-shop";
 
-async function requireShop() {
-  const user = await getCurrentUser();
-  if (!user) redirect("/login?next=/dashboard/menu");
-  if (user.role !== "tenant") redirect("/account");
-  const tenant = await getOwnedTenant(user.id);
-  if (!tenant) redirect("/dashboard/setup");
-  return tenant;
+/** The shop whose menu changes: the tenant's own, or the one an admin manages. */
+function requireShop(shopId: unknown) {
+  return actingShop(shopId, "/dashboard/menu");
 }
 
 async function removeImage(url: string | null) {
@@ -29,7 +23,7 @@ async function removeImage(url: string | null) {
 }
 
 export async function saveMenuItem(_prev: FormState, fd: FormData): Promise<FormState> {
-  const tenant = await requireShop();
+  const tenant = await requireShop(fd.get("shop_id"));
   const values = Object.fromEntries([...fd.entries()].map(([k, v]) => [k, String(v)]));
   const parsed = parseMenuItem(fd, tenant);
   if (!parsed.ok) return { values, error: parsed.error };
@@ -68,12 +62,12 @@ export async function saveMenuItem(_prev: FormState, fd: FormData): Promise<Form
   }
 
   updateTag(CATALOG_TAG);
-  revalidatePath("/dashboard/menu");
+  revalidateShop(tenant.id);
   return { message: id ? "Menu diperbarui." : "Menu ditambahkan." };
 }
 
-export async function setItemAvailable(itemId: string, available: boolean) {
-  const tenant = await requireShop();
+export async function setItemAvailable(itemId: string, available: boolean, shopId?: string) {
+  const tenant = await requireShop(shopId);
   const supabase = await createClient();
   await supabase
     .from("menu_items")
@@ -81,11 +75,11 @@ export async function setItemAvailable(itemId: string, available: boolean) {
     .eq("id", itemId)
     .eq("tenant_id", tenant.id);
   updateTag(CATALOG_TAG);
-  revalidatePath("/dashboard/menu");
+  revalidateShop(tenant.id);
 }
 
-export async function deleteMenuItem(itemId: string): Promise<{ error?: string }> {
-  const tenant = await requireShop();
+export async function deleteMenuItem(itemId: string, shopId?: string): Promise<{ error?: string }> {
+  const tenant = await requireShop(shopId);
   const supabase = await createClient();
   const { data: deleted, error } = await supabase
     .from("menu_items")
@@ -99,6 +93,6 @@ export async function deleteMenuItem(itemId: string): Promise<{ error?: string }
   if (error) return { error: error.message };
   await removeImage(deleted?.image_url ?? null);
   updateTag(CATALOG_TAG);
-  revalidatePath("/dashboard/menu");
+  revalidateShop(tenant.id);
   return {};
 }

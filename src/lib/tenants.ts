@@ -20,6 +20,13 @@ export async function getOwnedTenant(ownerId: string): Promise<Tenant | null> {
   return data ? normalize(data) : null;
 }
 
+/** Any shop by id (an admin managing it; RLS hides what others may not see). */
+export async function getTenantById(id: string): Promise<Tenant | null> {
+  const supabase = await createClient();
+  const { data } = await supabase.from("tenants").select("*").eq("id", id).maybeSingle<Tenant>();
+  return data ? normalize(data) : null;
+}
+
 /** Today's (WIB) order count per slot, keyed by minute-of-day. */
 export async function getTodayBookings(tenantId: string): Promise<Record<number, number>> {
   const supabase = await createClient();
