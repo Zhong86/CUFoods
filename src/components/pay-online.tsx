@@ -5,7 +5,7 @@ import { Check, Copy, ImagePlus, Landmark, Loader2, QrCode, X } from "lucide-rea
 import type { PaymentMethod, Tenant } from "@/lib/types";
 import { submitPaymentProof } from "@/app/orders/actions";
 import { formatPrice } from "@/lib/format";
-import { resizeImage } from "@/lib/resize-image";
+import { IMAGE_ACCEPT, isImageFile, resizeImage } from "@/lib/resize-image";
 import { PROOF_BUCKET } from "@/lib/storage";
 import { createClient } from "@/lib/supabase/client";
 
@@ -55,7 +55,7 @@ export function PayOnline({
 
   function pick(next: File) {
     setError(null);
-    if (!next.type.startsWith("image/")) return setError("Pilih file gambar (screenshot).");
+    if (!isImageFile(next)) return setError("Pilih file gambar (screenshot).");
     if (next.size > MAX_INPUT_BYTES) return setError("Gambar terlalu besar (maks. 15 MB).");
     setFile(next);
     setPreview(URL.createObjectURL(next));
@@ -193,7 +193,7 @@ export function PayOnline({
           <input
             ref={input}
             type="file"
-            accept="image/*"
+            accept={IMAGE_ACCEPT}
             className="sr-only"
             onChange={(e) => {
               if (e.target.files?.[0]) pick(e.target.files[0]);

@@ -1,4 +1,13 @@
 // Browser-only: shrink a photo before upload so phones don't send multi-MB files.
+
+/** File-picker filter: by type, and by extension for systems that don't map .jpeg to image/jpeg. */
+export const IMAGE_ACCEPT = "image/*,.jpg,.jpeg,.png,.webp";
+
+/** An image to upload. Some phones and file managers send .jpeg files with an empty type. */
+export function isImageFile(file: File): boolean {
+  return file.type.startsWith("image/") || /\.(jpe?g|png|webp)$/i.test(file.name);
+}
+
 export async function resizeImage(file: File, maxSide = 1200, quality = 0.82): Promise<Blob> {
   const bitmap = await createImageBitmap(file);
   const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));

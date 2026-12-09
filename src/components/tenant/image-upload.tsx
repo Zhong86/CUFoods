@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 import clsx from "clsx";
 import { ImagePlus, Loader2, Upload, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
-import { resizeImage } from "@/lib/resize-image";
+import { IMAGE_ACCEPT, isImageFile, resizeImage } from "@/lib/resize-image";
 import { MENU_BUCKET } from "@/lib/storage";
 import { FoodImage } from "../food-image";
 
@@ -46,7 +46,7 @@ export function ImageUpload({
 
   async function upload(file: File) {
     setError(null);
-    if (!file.type.startsWith("image/")) return setError("Pilih file gambar.");
+    if (!isImageFile(file)) return setError("Pilih file gambar (JPG, JPEG, PNG atau WebP).");
     if (file.size > MAX_INPUT_BYTES) return setError("Foto terlalu besar (maks. 15 MB).");
 
     setBusy(true);
@@ -109,7 +109,7 @@ export function ImageUpload({
                 <Upload className="size-5" />
               </span>
               <span className="text-sm font-semibold">{qr ? "Upload gambar QRIS" : "Upload foto"}</span>
-              <span className="text-xs text-zinc-400">JPG, PNG atau WebP</span>
+              <span className="text-xs text-zinc-400">JPG, JPEG, PNG atau WebP</span>
             </span>
           )}
           {busy && (
@@ -132,7 +132,7 @@ export function ImageUpload({
       <input
         ref={input}
         type="file"
-        accept="image/jpeg,image/png,image/webp"
+        accept={IMAGE_ACCEPT}
         className="sr-only"
         onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])}
       />
