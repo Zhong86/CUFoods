@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import clsx from "clsx";
-import { Search } from "lucide-react";
+import { Download, Search } from "lucide-react";
 import { DeleteAccountButton } from "@/components/admin/delete-account-button";
 import { DeleteTenantButton } from "@/components/admin/delete-tenant-button";
 import { LineChart } from "@/components/admin/line-chart";
@@ -20,60 +20,22 @@ import {
 import { formatPrice } from "@/lib/format";
 import { PAYMENT_LABEL, STATUS_LABEL } from "@/lib/order-status";
 import { FULFILLMENT_OPTIONS, TIME_ZONE } from "@/lib/scheduling";
-import type { OrderStatus, Role } from "@/lib/types";
-
-const TABS = {
-  tenants: { label: "Tenant", series: "tenants", unit: "toko baru", title: "Toko baru per hari" },
-  users: { label: "Pengguna", series: "users", unit: "akun baru", title: "Akun baru per hari" },
-  orders: { label: "Pesanan", series: "orders", unit: "pesanan", title: "Pesanan per hari" },
-} as const;
-type Tab = keyof typeof TABS;
-
-const RANGES = [7, 30] as const;
-const ROLES: { value: Role; label: string }[] = [
-  { value: "student", label: "Mahasiswa" },
-  { value: "tenant", label: "Tenant" },
-  { value: "admin", label: "Admin" },
-];
-const STATUSES: OrderStatus[] = [
-  "pending",
-  "confirmed",
-  "ready",
-  "completed",
-  "cancelled",
-  "unclaimed",
-];
-
-interface Params {
-  tab: Tab;
-  range: (typeof RANGES)[number];
-  q: string;
-  page: number;
-  role: Role | null;
-  status: OrderStatus | null;
-}
-
-function readParams(raw: Record<string, string | string[] | undefined>): Params {
-  const one = (key: string) => (typeof raw[key] === "string" ? (raw[key] as string) : "");
-  const tab = one("tab") in TABS ? (one("tab") as Tab) : "tenants";
-  return {
-    tab,
-    range: one("range") === "7" ? 7 : 30,
-    q: one("q").trim().slice(0, 100),
-    page: Math.max(1, Number.parseInt(one("page"), 10) || 1),
-    role: ROLES.some((r) => r.value === one("role")) ? (one("role") as Role) : null,
-    status: STATUSES.includes(one("status") as OrderStatus) ? (one("status") as OrderStatus) : null,
-  };
-}
+import {
+  RANGES,
+  ROLES,
+  STATUSES,
+  TABS,
+  monitoringQuery,
+  readParams,
+  type Params,
+  type Tab,
+} from "@/lib/monitoring-params";
 
 /** This page's URL with some params changed; switching tab drops the tab's own filters. */
 function href(p: Params, change: Partial<Params>): string {
   const next = { ...p, ...change };
-  const query = new URLSearchParams({ tab: next.tab, range: String(next.range) });
-  if (next.q) query.set("q", next.q);
+  const query = monitoringQuery(next);
   if (next.page > 1) query.set("page", String(next.page));
-  if (next.role) query.set("role", next.role);
-  if (next.status) query.set("status", next.status);
   return `/admin/monitoring?${query}`;
 }
 
@@ -114,6 +76,8 @@ async function Monitoring({ searchParams }: Pick<PageProps<"/admin/monitoring">,
   const points = counts.map((c) => ({ day: c.day, value: c[tab.series] }));
   const inRange = points.reduce((n, pt) => n + pt.value, 0);
   const pages = Math.max(1, Math.ceil(list.total / MONITOR_PAGE_SIZE));
+  // the export follows the tab, range, search and filters on screen
+  const exportHref = `/admin/monitoring/export?${monitoringQuery(p)}`;
 
   return (
     <>
@@ -154,9 +118,12 @@ async function Monitoring({ searchParams }: Pick<PageProps<"/admin/monitoring">,
       <section className="card space-y-3 p-4">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h2 className="font-semibold">{tab.title}</h2>
-          <p className="text-sm text-muted">
-            <b className="text-ink tabular-nums">{inRange}</b> dalam {p.range} hari terakhir
-          </p>
+          <div className="flex items-center gap-3">
+            <p className="text-sm text-muted">
+              <b className="text-ink tabular-nums">{inRange}</b> dalam {p.range} hari terakhir
+            </p>
+            <CsvLink href={`${exportHref}&kind=daily`} title="Unduh jumlah per hari (CSV)" />
+          </div>
         </div>
         <LineChart points={points} unit={tab.unit} />
       </section>
@@ -209,10 +176,18 @@ async function Monitoring({ searchParams }: Pick<PageProps<"/admin/monitoring">,
           </button>
         </form>
 
-        <p className="text-xs text-muted">
-          {list.total} hasil
-          {list.total > MONITOR_PAGE_SIZE && ` · halaman ${p.page} dari ${pages}`}
-        </p>
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-xs text-muted">
+            {list.total} hasil
+            {list.total > MONITOR_PAGE_SIZE && ` · halaman ${p.page} dari ${pages}`}
+          </p>
+          {list.total > 0 && (
+            <CsvLink
+              href={exportHref}
+              title={`Unduh ${list.total} baris yang cocok, semua halaman (CSV)`}
+            />
+          )}
+        </div>
 
         <div className="-mx-4 overflow-x-auto">
           {p.tab === "tenants" && <TenantTable rows={list.rows as AdminTenantRow[]} />}
@@ -240,6 +215,20 @@ async function Monitoring({ searchParams }: Pick<PageProps<"/admin/monitoring">,
         )}
       </section>
     </>
+  );
+}
+
+/** A file download, not a page: a plain link with `download`. */
+function CsvLink({ href, title }: { href: string; title: string }) {
+  return (
+    <a
+      href={href}
+      download
+      title={title}
+      className="inline-flex items-center gap-1 rounded-lg border border-line px-2 py-1 text-xs font-medium text-muted hover:border-brand-500 hover:text-ink"
+    >
+      <Download className="size-3.5" /> CSV
+    </a>
   );
 }
 

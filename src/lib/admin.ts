@@ -76,6 +76,35 @@ async function list<T>(fn: string, args: Record<string, unknown>, page: number):
   return { rows, total: rows[0]?.total_count ?? 0 };
 }
 
+/** A safety cap on one export. */
+export const MAX_EXPORT_ROWS = 50_000;
+
+/** Every match, fetched 100 at a time (the most one call returns), for the CSV export. */
+async function listAll<T>(fn: string, args: Record<string, unknown>): Promise<T[]> {
+  const supabase = await createClient();
+  const all: T[] = [];
+  for (let offset = 0; offset < MAX_EXPORT_ROWS; offset += 100) {
+    const { data, error } = await supabase.rpc(fn, { ...args, p_limit: 100, p_offset: offset });
+    if (error) throw new Error(error.message);
+    const rows = (data ?? []) as T[];
+    all.push(...rows);
+    if (rows.length < 100) break;
+  }
+  return all;
+}
+
+export function exportTenants(search: string) {
+  return listAll<AdminTenantRow>("admin_list_tenants", { p_search: search });
+}
+
+export function exportUsers(search: string, role: Role | null) {
+  return listAll<AdminUserRow>("admin_list_users", { p_search: search, p_role: role });
+}
+
+export function exportOrders(search: string, status: OrderStatus | null) {
+  return listAll<AdminOrderRow>("admin_list_orders", { p_search: search, p_status: status });
+}
+
 export function listTenants(search: string, page: number) {
   return list<AdminTenantRow>("admin_list_tenants", { p_search: search }, page);
 }
