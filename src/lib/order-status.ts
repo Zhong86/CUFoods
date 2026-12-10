@@ -44,6 +44,20 @@ export function awaitingPayment(order: Pick<Order, "is_pre_order" | "status" | "
   return order.is_pre_order && order.status === "pending" && order.paid_at === null;
 }
 
+/**
+ * Accepted and paid online, but not paid yet: the shop prepares it once the proof is in
+ * (set_order_status refuses "ready" before that). Cash is paid on handover.
+ */
+export function unpaidAccepted(
+  order: Pick<Order, "payment_method" | "status" | "paid_at">,
+): boolean {
+  return (
+    order.payment_method !== "cash" &&
+    order.paid_at === null &&
+    (order.status === "confirmed" || order.status === "preparing")
+  );
+}
+
 /** When an unpaid pre-order is cancelled automatically (the clock restarts at a rejected proof). */
 export function payDeadline(
   order: Pick<Order, "slot_at" | "created_at" | "payment_rejected_at">,

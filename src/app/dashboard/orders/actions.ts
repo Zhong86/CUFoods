@@ -23,7 +23,7 @@ export async function setOrderStatus(
       error: error.message.startsWith("Can't change")
         ? "Status pesanan sudah berubah. Muat ulang halaman."
         : error.message.includes("not paid yet")
-          ? "Pre-order ini belum dibayar. Terima setelah bukti bayar masuk."
+          ? "Pesanan ini belum dibayar. Lanjutkan setelah bukti bayar masuk."
           : "Gagal mengubah pesanan. Coba lagi.",
     };
   }

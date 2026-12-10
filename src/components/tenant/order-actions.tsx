@@ -12,7 +12,7 @@ export function OrderActions({
 }: {
   orderId: string;
   status: OrderStatus;
-  /** an unpaid pre-order: it can be accepted only once the student has paid */
+  /** paid online but not yet: a pre-order is accepted, an accepted order prepared, once paid */
   awaitingPayment?: boolean;
 }) {
   const [pending, startTransition] = useTransition();
@@ -56,7 +56,7 @@ export function OrderActions({
         <button
           type="button"
           disabled={pending || awaitingPayment}
-          title={awaitingPayment ? "Pre-order bisa diterima setelah dibayar" : undefined}
+          title={awaitingPayment ? "Lanjutkan setelah pelanggan membayar" : undefined}
           onClick={() => update(next.status)}
           className="rounded-lg bg-brand-500 px-3 py-1.5 text-sm font-semibold text-white hover:bg-brand-600 disabled:bg-brand-300"
         >

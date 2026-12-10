@@ -36,8 +36,8 @@ export function studentMessage(e: OrderEvent, shop: string, where: string): Orde
         tone: "info",
         title: `Pesanan${no} diterima`,
         body:
-          e.payment_method === "qris" && !e.paid_at
-            ? `${shop} sudah menerima pesananmu. Sekarang kamu bisa bayar QRIS.`
+          e.payment_method && e.payment_method !== "cash" && !e.paid_at
+            ? `${shop} sudah menerima pesananmu. Bayar sekarang dan unggah buktinya, lalu pesananmu disiapkan.`
             : `${shop} sudah menerima pesananmu.`,
       };
     case "preparing":

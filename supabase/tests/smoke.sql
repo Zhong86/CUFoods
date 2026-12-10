@@ -605,6 +605,28 @@ select pg_temp.fails_with('no cash order at a shop that doesn''t take cash',
   'does not accept cash');
 update public.tenants set accepts_cash = true where slug = 'bake-shop';
 
+\echo '-- online payment before preparing'
+-- an accepted transfer order, not paid yet
+insert into public.orders (student_id, tenant_id, fulfillment, slot_at, payment_method, status)
+values ((select id from auth.users where email = 'sari@cufoods.test'), 'd0000000-0000-4000-8000-000000000003',
+        'pickup', now() + interval '2 hours', 'transfer', 'confirmed')
+returning id as accepted_unpaid \gset
+select pg_temp.act_as('bake@cufoods.test');
+set role authenticated;
+select pg_temp.fails_with('an accepted online order is not prepared before it is paid',
+  format($$select public.set_order_status(%L, 'ready')$$, :'accepted_unpaid'), 'not paid yet');
+reset role;
+select pg_temp.act_as('sari@cufoods.test');
+set role authenticated;
+select public.submit_payment_proof(:'accepted_unpaid', :'accepted_unpaid' || '/bukti.webp') \g /dev/null
+reset role;
+select pg_temp.act_as('bake@cufoods.test');
+set role authenticated;
+select public.set_order_status(:'accepted_unpaid', 'ready') \g /dev/null
+select pg_temp.check('once paid, the shop marks it ready',
+  (select status = 'ready' from public.orders where id = :'accepted_unpaid'));
+reset role;
+
 \echo '-- ordering options'
 -- Local Bites Bistro drops its cycle, needs 20 minutes to prepare, delivers free from 3 portions
 update public.orders set status = 'cancelled', created_at = created_at - interval '1 hour'

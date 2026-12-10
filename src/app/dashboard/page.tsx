@@ -18,6 +18,7 @@ import {
   PAYMENT_LABEL,
   acceptDeadline,
   awaitingPayment,
+  unpaidAccepted,
   countsAsIncome,
   isActive,
   payDeadline,
@@ -300,6 +301,12 @@ function ShopOrderCard({ order, showTime }: { order: ShopOrder; showTime?: boole
           </p>
         )
       )}
+      {unpaidAccepted(order) && (
+        <p className="rounded-lg bg-zinc-100 px-2 py-1 text-xs text-zinc-700">
+          Menunggu pembayaran pelanggan. Siapkan pesanan setelah bukti bayar masuk, atau batalkan
+          jika tidak dibayar.
+        </p>
+      )}
       {order.cancel_reason === "not_accepted" && (
         <p className="text-xs text-muted">Batal otomatis: tidak diterima tepat waktu.</p>
       )}
@@ -350,7 +357,7 @@ function ShopOrderCard({ order, showTime }: { order: ShopOrder; showTime?: boole
         <OrderActions
           orderId={order.id}
           status={order.status}
-          awaitingPayment={awaitingPayment(order)}
+          awaitingPayment={awaitingPayment(order) || unpaidAccepted(order)}
         />
       </div>
     </article>

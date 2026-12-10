@@ -59,7 +59,7 @@ async function Orders({ searchParams }: Pick<PageProps<"/orders">, "searchParams
           {params.pay === "now"
             ? "Pre-order dibuat! Bayar dan unggah bukti bayar dalam 30 menit, lalu tenant akan menerimanya."
             : params.pay
-              ? "Pesanan dibuat! Tunggu tenant menerimanya dulu, lalu bayar dan unggah bukti bayar dari halaman ini."
+              ? "Pesanan dibuat! Tunggu tenant menerimanya, lalu bayar dan unggah bukti bayar dari halaman ini. Pesananmu disiapkan setelah kamu bayar."
               : "Pesanan dibuat! Tenant akan segera mengonfirmasi."}
         </p>
       )}

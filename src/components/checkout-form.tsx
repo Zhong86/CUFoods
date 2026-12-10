@@ -82,6 +82,8 @@ export function CheckoutForm({ loggedIn, hasPhone }: { loggedIn: boolean; hasPho
   const payWhen = preOrder
     ? "sekarang (sebelum tenant menerima)"
     : "setelah tenant menerima pesananmu";
+  // a regular online order is accepted, then paid, then prepared
+  const preparedAfter = preOrder ? "" : " Pesanan disiapkan setelah kamu bayar.";
   const total = cart.subtotal + deliveryFee;
   const poProblem = preOrder && now !== null ? poBlocker(cart.lines, poSold) : null;
   // what still blocks the order, shown on the button instead of just greying it out
@@ -202,7 +204,7 @@ export function CheckoutForm({ loggedIn, hasPhone }: { loggedIn: boolean; hasPho
             onSelect={() => setPayment("qris")}
             Icon={QrCode}
             title="QRIS"
-            body={`Bayar lewat QR toko ${payWhen}, lalu unggah bukti bayar.`}
+            body={`Bayar lewat QR toko ${payWhen}, lalu unggah bukti bayar.${preparedAfter}`}
           />
         )}
         {acceptsTransfer && (
@@ -211,7 +213,7 @@ export function CheckoutForm({ loggedIn, hasPhone }: { loggedIn: boolean; hasPho
             onSelect={() => setPayment("transfer")}
             Icon={Landmark}
             title="Transfer bank"
-            body={`Transfer ke ${tenant.bank_name} ${payWhen}, lalu unggah bukti bayar.`}
+            body={`Transfer ke ${tenant.bank_name} ${payWhen}, lalu unggah bukti bayar.${preparedAfter}`}
           />
         )}
         {acceptsCash && (

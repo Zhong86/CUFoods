@@ -220,7 +220,8 @@ function Payment({ order }: { order: StudentOrder }) {
   if (order.status === "pending" && !order.is_pre_order) {
     return (
       <p className="flex items-center gap-2 rounded-lg bg-surface p-2 text-sm text-muted">
-        <Icon className="size-4 shrink-0" /> {label} · bayar setelah tenant menerima pesananmu
+        <Icon className="size-4 shrink-0" /> {label} · bayar setelah tenant menerima pesananmu;
+        pesanan disiapkan setelah kamu bayar
       </p>
     );
   }
@@ -234,7 +235,10 @@ function Payment({ order }: { order: StudentOrder }) {
         </p>
       )}
       <span className="flex items-center gap-2">
-        <Icon className="size-4 shrink-0" /> {label} · belum ada bukti bayar
+        <Icon className="size-4 shrink-0" />
+        {order.is_pre_order || !isActive(order.status)
+          ? `${label} · belum ada bukti bayar`
+          : `Bayar sekarang (${label}): tenant mulai menyiapkan setelah bukti bayarmu masuk`}
       </span>
       {pay(false) ?? (
         <span className="text-xs">Info pembayaran toko tidak tersedia, bayar langsung ke tenant.</span>
