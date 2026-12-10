@@ -698,22 +698,24 @@ select pg_temp.check('its files are returned for removal, and only its files',
 select pg_temp.check('the owner keeps their account',
   exists (select 1 from public.profiles p join auth.users u on u.id = p.id where u.email = 'bake@cufoods.test'));
 
-\echo '-- web push'
+\echo '-- order alerts (WhatsApp)'
+select pg_temp.check('browsers no longer subscribe to push',
+  to_regclass('public.push_subscriptions') is null);
 select pg_temp.act_as('andi@cufoods.test');
 set role authenticated;
-select public.save_push_subscription('https://push.example.test/abc', 'p256dh-key', 'auth-key');
-select pg_temp.check('a student saves this browser for push', (select count(*) from public.push_subscriptions) = 1);
-select pg_temp.fails_with('push settings are not readable through the API',
+select pg_temp.fails_with('the webhook settings are not readable through the API',
   $$select * from private.push_webhook$$, 'permission denied');
+select pg_temp.check('WhatsApp alerts are on by default',
+  (select wa_notify from public.profiles where id = auth.uid()));
+update public.profiles set wa_notify = false where id = auth.uid();
+select pg_temp.check('a student switches their WhatsApp alerts off',
+  (select not wa_notify from public.profiles where id = auth.uid()));
 reset role;
-select pg_temp.act_as('sari@cufoods.test');
+select pg_temp.act_as('bistro@cufoods.test');
 set role authenticated;
-select pg_temp.check('another account does not see that browser', (select count(*) from public.push_subscriptions) = 0);
-select public.save_push_subscription('https://push.example.test/abc', 'p256dh-key-2', 'auth-key-2');
-select pg_temp.check('signing in as someone else moves the browser to them',
-  (select count(*) from public.push_subscriptions) = 1);
-select public.forget_push_subscription('https://push.example.test/abc');
-select pg_temp.check('signing out forgets the browser', (select count(*) from public.push_subscriptions) = 0);
+update public.tenants set wa_notify = false where owner_id = auth.uid();
+select pg_temp.check('a shop switches its WhatsApp alerts off',
+  (select not wa_notify from public.tenants where owner_id = auth.uid()));
 reset role;
 
 \echo '-- admin monitoring'

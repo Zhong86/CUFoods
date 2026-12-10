@@ -28,12 +28,24 @@ export const DEFAULT_SETTINGS: ShopSettings = {
   closed_weekdays: [0],
 };
 
-/** Name, link, map location, description. Uncontrolled except the auto-filled link. */
-export function ProfileFields({ initial }: { initial?: Partial<ShopProfile> }) {
+/**
+ * The shop's profile. `part` splits it so the setup form can put payment between the
+ * details and the map: "about" (name, link, description, WhatsApp and its alerts),
+ * "location" (map and location detail), or both. Uncontrolled except the auto-filled link
+ * and the alerts switch.
+ */
+export function ProfileFields({
+  initial,
+  part = "all",
+}: {
+  initial?: Partial<ShopProfile>;
+  part?: "all" | "about" | "location";
+}) {
   const [name, setName] = useState(initial?.name ?? "");
   // follow the name until the tenant edits the link themselves
   const [slug, setSlug] = useState(initial?.slug ?? "");
   const [slugTouched, setSlugTouched] = useState(Boolean(initial?.slug));
+  const [waNotify, setWaNotify] = useState(initial?.wa_notify ?? true);
   const shownSlug = slugTouched ? slug : slugify(name);
   const pinned =
     initial?.latitude != null && initial?.longitude != null
@@ -42,61 +54,86 @@ export function ProfileFields({ initial }: { initial?: Partial<ShopProfile> }) {
 
   return (
     <div className="space-y-3">
-      <TextInput
-        label="Nama toko"
-        name="name"
-        required
-        value={name}
-        onChange={(e) => setName(e.target.value)}
-        placeholder="contoh: Warung Bu Sri"
-      />
-      <label className="block text-xs text-muted">
-        Link toko
-        <div className="input mt-1 flex items-center gap-0 p-0 text-sm text-ink">
-          <span className="pl-3 whitespace-nowrap text-muted">/tenants/</span>
-          <input
-            name="slug"
+      {part !== "location" && (
+        <>
+          <TextInput
+            label="Nama toko"
+            name="name"
             required
-            value={shownSlug}
-            onChange={(e) => {
-              setSlugTouched(true);
-              setSlug(e.target.value);
-            }}
-            onBlur={() => setSlug(slugify(shownSlug))}
-            className="w-full bg-transparent py-2 pr-3 outline-none"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="contoh: Warung Bu Sri"
           />
-        </div>
-      </label>
-      <label className="block text-xs text-muted">
-        Deskripsi
-        <textarea
-          name="description"
-          rows={2}
-          maxLength={500}
-          defaultValue={initial?.description ?? ""}
-          placeholder="Apa yang spesial dari makananmu?"
-          className="input mt-1 text-sm text-ink"
-        />
-      </label>
-      <TextInput
-        label="WhatsApp toko (untuk mahasiswa)"
-        name="contact_phone"
-        type="tel"
-        defaultValue={initial?.contact_phone ?? ""}
-        placeholder="08xx…"
-      />
-      <div className="block text-xs text-muted">
-        <span className="mb-1 block">Lokasi toko di peta</span>
-        <div className="text-ink">
-          <LocationPicker initial={pinned} />
-        </div>
-      </div>
-      <TextInput
-        label="Detail lokasi (opsional)"
-        name="location"
-        defaultValue={initial?.location ?? ""}
-        placeholder="contoh: Food court lantai 1, stan 4"
-      />
+          <label className="block text-xs text-muted">
+            Link toko
+            <div className="input mt-1 flex items-center gap-0 p-0 text-sm text-ink">
+              <span className="pl-3 whitespace-nowrap text-muted">/tenants/</span>
+              <input
+                name="slug"
+                required
+                value={shownSlug}
+                onChange={(e) => {
+                  setSlugTouched(true);
+                  setSlug(e.target.value);
+                }}
+                onBlur={() => setSlug(slugify(shownSlug))}
+                className="w-full bg-transparent py-2 pr-3 outline-none"
+              />
+            </div>
+          </label>
+          <label className="block text-xs text-muted">
+            Deskripsi
+            <textarea
+              name="description"
+              rows={2}
+              maxLength={500}
+              defaultValue={initial?.description ?? ""}
+              placeholder="Apa yang spesial dari makananmu?"
+              className="input mt-1 text-sm text-ink"
+            />
+          </label>
+          <TextInput
+            label="WhatsApp toko"
+            name="contact_phone"
+            type="tel"
+            defaultValue={initial?.contact_phone ?? ""}
+            placeholder="08xx…"
+          />
+          <input type="hidden" name="wa_notify" value={String(waNotify)} />
+          <label className="flex items-start justify-between gap-3 rounded-xl border border-line px-3 py-2 text-sm">
+            <span>
+              <span className="block font-medium">Kirim pesanan baru ke WhatsApp</span>
+              <span className="block text-xs text-muted">
+                Pesanan baru, bukti bayar dan laporan dikirim ke nomor di atas (atau nomor HP akunmu
+                jika kosong).
+              </span>
+            </span>
+            <input
+              type="checkbox"
+              role="switch"
+              className="mt-1 size-4 shrink-0 accent-brand-500"
+              checked={waNotify}
+              onChange={(e) => setWaNotify(e.target.checked)}
+            />
+          </label>
+        </>
+      )}
+      {part !== "about" && (
+        <>
+          <div className="block text-xs text-muted">
+            <span className="mb-1 block">Lokasi toko di peta</span>
+            <div className="text-ink">
+              <LocationPicker initial={pinned} />
+            </div>
+          </div>
+          <TextInput
+            label="Detail lokasi (opsional)"
+            name="location"
+            defaultValue={initial?.location ?? ""}
+            placeholder="contoh: Food court lantai 1, stan 4"
+          />
+        </>
+      )}
     </div>
   );
 }

@@ -3,8 +3,8 @@ import Link from "next/link";
 import { KeyRound, Store } from "lucide-react";
 import { LogoutButton } from "@/components/auth/logout-button";
 import { ProfileForm } from "@/components/auth/profile-form";
-import { PushSettings } from "@/components/push-settings";
 import { requireUser } from "@/lib/auth";
+import { createClient } from "@/lib/supabase/server";
 
 export default function AccountPage({ searchParams }: PageProps<"/account">) {
   return (
@@ -20,6 +20,13 @@ export default function AccountPage({ searchParams }: PageProps<"/account">) {
 async function Account({ searchParams }: Pick<PageProps<"/account">, "searchParams">) {
   const user = await requireUser("/account");
   const passwordUpdated = (await searchParams).password === "updated";
+  // read here rather than with the session, so sign-in never depends on this column
+  const supabase = await createClient();
+  const { data: prefs } = await supabase
+    .from("profiles")
+    .select("wa_notify")
+    .eq("id", user.id)
+    .maybeSingle<{ wa_notify: boolean }>();
 
   return (
     <>
@@ -39,7 +46,11 @@ async function Account({ searchParams }: Pick<PageProps<"/account">, "searchPara
             {user.role}
           </span>
         </div>
-        <ProfileForm fullName={user.fullName ?? ""} phone={user.phone ?? ""} />
+        <ProfileForm
+          fullName={user.fullName ?? ""}
+          phone={user.phone ?? ""}
+          waNotify={prefs?.wa_notify ?? true}
+        />
       </section>
 
       {user.role === "tenant" && (
@@ -53,8 +64,6 @@ async function Account({ searchParams }: Pick<PageProps<"/account">, "searchPara
           </span>
         </Link>
       )}
-
-      <PushSettings />
 
       <section className="card divide-y divide-line">
         <Link href="/account/reset-password" className="flex items-center gap-3 p-4 text-sm hover:bg-brand-50">

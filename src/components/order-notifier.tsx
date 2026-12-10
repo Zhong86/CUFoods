@@ -12,7 +12,6 @@ import {
   studentMessage,
   type OrderEvent,
 } from "@/lib/order-messages";
-import { enablePush, needsHomeScreen, showLocalNotification } from "@/lib/push-client";
 
 interface Toast {
   key: number;
@@ -69,8 +68,6 @@ export function OrderNotifier({ studentId }: { studentId: string }) {
     setToasts((list) => [...list.slice(-2), { ...message, key }]);
     setTimeout(() => setToasts((list) => list.filter((t) => t.key !== key)), 10_000);
     chime();
-    // tagged like the web push for this event, so the two never show twice
-    if (document.hidden) void showLocalNotification(message, "/orders");
     router.refresh();
   });
 
@@ -127,53 +124,5 @@ export function OrderNotifier({ studentId }: { studentId: string }) {
         </div>
       ))}
     </div>
-  );
-}
-
-/** Button that asks the browser for notification permission (shown until decided). */
-export function EnableNotifications() {
-  const [permission, setPermission] = useState<NotificationPermission | "unsupported" | null>(null);
-  const [homeScreen, setHomeScreen] = useState(false);
-
-  useEffect(() => {
-    // read after mount: Notification doesn't exist on the server
-    const current = "Notification" in window ? Notification.permission : "unsupported";
-    const ios = needsHomeScreen();
-    queueMicrotask(() => {
-      setPermission(current);
-      setHomeScreen(ios);
-    });
-  }, []);
-
-  // iPhone Safari: push only works from the home-screen app, so say how to get there
-  if (homeScreen) {
-    return (
-      <p className="flex items-start gap-3 rounded-xl border border-brand-200 bg-brand-50 p-3 text-sm">
-        <BellRing className="mt-0.5 size-5 shrink-0 text-brand-600" />
-        <span>
-          <span className="block font-semibold">Mau notifikasi di iPhone?</span>
-          <span className="text-xs text-muted">
-            Ketuk tombol Bagikan lalu &quot;Tambah ke Layar Utama&quot;. Buka CU Foods dari ikon itu, lalu
-            aktifkan notifikasi di sini.
-          </span>
-        </span>
-      </p>
-    );
-  }
-  if (permission !== "default") return null;
-  return (
-    <button
-      type="button"
-      onClick={async () => setPermission(await enablePush())}
-      className="flex w-full items-center gap-3 rounded-xl border border-brand-200 bg-brand-50 p-3 text-left text-sm hover:border-brand-500"
-    >
-      <BellRing className="size-5 shrink-0 text-brand-600" />
-      <span>
-        <span className="block font-semibold">Aktifkan notifikasi pesanan</span>
-        <span className="text-xs text-muted">
-          Dapat kabar saat pesananmu diterima atau siap, walau situsnya sedang ditutup.
-        </span>
-      </span>
-    </button>
   );
 }

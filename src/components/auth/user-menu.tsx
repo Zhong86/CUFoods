@@ -12,7 +12,6 @@ import {
   UserRound,
 } from "lucide-react";
 import { logout } from "@/app/auth/actions";
-import { forgetPush } from "@/lib/push-client";
 import type { Role } from "@/lib/types";
 import { startBuyerTour } from "../buyer-tour";
 
@@ -115,8 +114,6 @@ export function UserMenu({ name, email, role }: { name: string; email: string; r
             disabled={loggingOut}
             onClick={() =>
               startLogout(async () => {
-                // first, while still signed in: this browser stops getting their alerts
-                await forgetPush();
                 await logout();
               })
             }

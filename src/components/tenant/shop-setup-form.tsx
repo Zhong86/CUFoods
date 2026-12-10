@@ -15,24 +15,27 @@ export function ShopSetupForm() {
 
   return (
     <form onSubmit={submit} className="grid gap-6 lg:grid-cols-2">
+      {/* keyed on the error so what was typed comes back if the server rejects the form */}
       <section className="card space-y-3 p-5">
         <h2 className="font-semibold">1. Tentang tokomu</h2>
+        <ProfileFields key={state.error} part="about" initial={profileFromValues(state.values)} />
+      </section>
+      <section className="card space-y-3 p-5">
+        <h2 className="font-semibold">2. Pembayaran</h2>
+        <PaymentFields tenantId={null} values={state.values} />
+      </section>
+      <section className="card space-y-3 p-5">
+        <h2 className="font-semibold">3. Lokasi</h2>
         <ProfileFields
-          // keep what was typed if the server rejects the form
-          key={state.error}
+          key={`map${state.error}`}
+          part="location"
           initial={profileFromValues(state.values)}
         />
       </section>
       <section className="card space-y-4 p-5">
-        <h2 className="font-semibold">2. Cara menerima pesanan</h2>
+        <h2 className="font-semibold">4. Cara menerima pesanan</h2>
         <SettingsFields value={settings} onChange={setSettings} />
         <p className="text-xs text-muted">Semua ini bisa diubah nanti.</p>
-      </section>
-      <section className="card space-y-3 p-5 lg:col-span-2">
-        <h2 className="font-semibold">3. Pembayaran</h2>
-        <div className="max-w-xl">
-          <PaymentFields tenantId={null} values={state.values} />
-        </div>
       </section>
       <div className="space-y-3 lg:col-span-2">
         <FormAlert state={state} />

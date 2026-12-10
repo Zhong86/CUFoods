@@ -1,6 +1,5 @@
 // What students and tenants are told about order changes. Shared by the in-app alerts
-// and web push: the same title and body give the same notification tag, so an event
-// seen in an open tab and pushed to the browser shows up once.
+// and the WhatsApp messages (/api/notify), so both say the same thing.
 import { TIME_ZONE, formatSlot, minutesInJakarta, todayInJakarta } from "./scheduling";
 
 export interface OrderMessage {
@@ -24,10 +23,6 @@ export interface OrderEvent {
   slot_at?: string;
 }
 
-/** Notification tag: one notification per event, wherever it was raised. */
-export function messageTag(message: Pick<OrderMessage, "title" | "body">) {
-  return `${message.title}-${message.body}`;
-}
 
 /**
  * What to tell the student when their order changes status ({where} = the pickup
@@ -97,7 +92,7 @@ export function justRejected(e: OrderEvent, now = Date.now()): boolean {
 
 const dayFormat = new Intl.DateTimeFormat("id-ID", { timeZone: TIME_ZONE, day: "numeric", month: "short" });
 
-// Tenant side. Kept as one object so the in-app alerts and the push use the same words.
+// Tenant side. Kept as one object so the in-app alerts and WhatsApp use the same words.
 export const tenantMessages = {
   newOrder(orderNo: number, slotAt: string): OrderMessage {
     const at = new Date(slotAt);

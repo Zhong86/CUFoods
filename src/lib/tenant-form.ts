@@ -18,6 +18,7 @@ export type ShopProfile = Pick<
   | "latitude"
   | "longitude"
   | "contact_phone"
+  | "wa_notify"
 >;
 
 export type ShopSettings = Pick<
@@ -76,6 +77,7 @@ export function parseShopProfile(fd: FormData): Result<ShopProfile> {
       description: text(fd, "description").slice(0, 500) || null,
       address: text(fd, "address").slice(0, 300) || null,
       contact_phone: text(fd, "contact_phone").replace(/[^\d+ -]/g, "").slice(0, 20) || null,
+      wa_notify: bool(fd, "wa_notify"),
       latitude,
       longitude,
     },
@@ -93,6 +95,7 @@ export function profileFromValues(values: Record<string, string> | undefined): P
     description: values.description || null,
     address: values.address || null,
     contact_phone: values.contact_phone || null,
+    wa_notify: values.wa_notify !== "false",
     latitude: num(values.latitude),
     longitude: num(values.longitude),
   };

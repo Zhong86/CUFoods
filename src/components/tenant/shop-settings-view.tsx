@@ -31,6 +31,7 @@ export async function ShopSettingsView({ tenant }: { tenant: Tenant }) {
             latitude: tenant.latitude,
             longitude: tenant.longitude,
             contact_phone: tenant.contact_phone,
+            wa_notify: tenant.wa_notify ?? true,
           }}
         />
         <PaymentForm

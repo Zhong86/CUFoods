@@ -41,7 +41,7 @@ const STEPS: TourStep[] = [
   },
   {
     title: "Siap jualan! 🎉",
-    body: "Biarkan dasbor terbuka saat jualan: ada bunyi dan notifikasi setiap pesanan baru masuk. Panduan ini bisa dibuka lagi dari tombol info di atas.",
+    body: "Biarkan dasbor terbuka saat jualan: ada bunyi dan pemberitahuan setiap pesanan baru masuk, dan pesanan juga dikirim ke WhatsApp tokomu. Panduan ini bisa dibuka lagi dari tombol info di atas.",
   },
 ];
 

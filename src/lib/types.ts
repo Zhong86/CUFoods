@@ -25,6 +25,8 @@ export interface Profile {
   role: Role;
   full_name: string | null;
   phone: string | null;
+  /** order updates on WhatsApp, to `phone` */
+  wa_notify: boolean;
 }
 
 export interface Tenant {
@@ -66,8 +68,10 @@ export interface Tenant {
   bank_name: string | null;
   bank_account_number: string | null;
   bank_account_holder: string | null;
-  /** WhatsApp number students can reach the shop on */
+  /** WhatsApp number students can reach the shop on; new orders are sent to it */
   contact_phone: string | null;
+  /** order alerts on WhatsApp (to contact_phone, else the owner's phone) */
+  wa_notify: boolean;
   /** weekly closing days, 0 = Sunday … 6 = Saturday */
   closed_weekdays: number[];
 }

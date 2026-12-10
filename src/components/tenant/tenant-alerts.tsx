@@ -2,10 +2,9 @@
 
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import clsx from "clsx";
-import { Bell, BellOff, Volume2, VolumeX, X } from "lucide-react";
+import { Bell, Volume2, VolumeX, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { tenantMessages, type OrderMessage } from "@/lib/order-messages";
-import { enablePush, showLocalNotification } from "@/lib/push-client";
 import {
   WEEKDAYS,
   formatSlot,
@@ -44,15 +43,15 @@ const SOUND_KEY = "cufoods:alert-sound";
 const REMINDER_LEAD = 15; // minutes before opening/closing
 
 /**
- * Free, in-browser alerts for the tenant while any dashboard page is open (also in a
- * background tab): a sound, a system notification and a count in the tab title for
- * each new order, plus reminders around opening and closing time.
+ * In-browser alerts for the tenant while any dashboard page is open (also in a
+ * background tab): a sound and a count in the tab title for each new order, plus
+ * reminders around opening and closing time. With the site closed, orders arrive on
+ * the shop's WhatsApp (see /api/notify).
  */
 export function TenantAlerts({ shop }: { shop: AlertShop }) {
   const now = useNowMinutes();
   const today = useWeekday();
   const [toasts, setToasts] = useState<Toast[]>([]);
-  const [permission, setPermission] = useState<NotificationPermission | "unsupported">("default");
   const [soundOn, setSoundOn] = useState(true);
   const unseen = useRef(0);
   const audio = useRef<AudioContext | null>(null);
@@ -60,7 +59,6 @@ export function TenantAlerts({ shop }: { shop: AlertShop }) {
   // read browser-only settings after mount
   useEffect(() => {
     queueMicrotask(() => {
-      setPermission("Notification" in window ? Notification.permission : "unsupported");
       try {
         setSoundOn(localStorage.getItem(SOUND_KEY) !== "off");
       } catch {
@@ -102,8 +100,6 @@ export function TenantAlerts({ shop }: { shop: AlertShop }) {
     setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 10_000);
 
     if (withSound && soundOn && audio.current) chime(audio.current);
-    // tagged like the web push for the same event, so the two never show twice
-    if (permission === "granted") void showLocalNotification({ title, body }, "/dashboard");
   });
 
   const announce = useEffectEvent((message: OrderMessage, withSound: boolean) =>
@@ -186,13 +182,6 @@ export function TenantAlerts({ shop }: { shop: AlertShop }) {
     };
   }, []);
 
-  async function enableNotifications() {
-    // also subscribes this browser to web push: alerts arrive with the dashboard closed
-    setPermission(await enablePush());
-    audio.current ??= new AudioContext();
-    void audio.current.resume();
-  }
-
   function toggleSound() {
     const next = !soundOn;
     setSoundOn(next);
@@ -219,23 +208,6 @@ export function TenantAlerts({ shop }: { shop: AlertShop }) {
           {status.text}
         </span>
         <span className="ml-auto flex items-center gap-1">
-          {permission === "default" && (
-            <button
-              type="button"
-              onClick={enableNotifications}
-              className="inline-flex items-center gap-1 rounded-lg bg-white px-2.5 py-1 text-xs font-semibold shadow-sm hover:bg-zinc-50"
-            >
-              <Bell className="size-3.5" /> Aktifkan notifikasi
-            </button>
-          )}
-          {permission === "denied" && (
-            <span
-              className="inline-flex items-center gap-1 text-xs opacity-80"
-              title="Izinkan notifikasi untuk situs ini di pengaturan browser"
-            >
-              <BellOff className="size-3.5" /> Notifikasi diblokir browser
-            </span>
-          )}
           <button
             type="button"
             onClick={toggleSound}

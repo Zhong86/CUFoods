@@ -2,7 +2,6 @@ import { Suspense } from "react";
 import Link from "next/link";
 import clsx from "clsx";
 import { CheckCircle2, ChevronLeft, ChevronRight } from "lucide-react";
-import { EnableNotifications } from "@/components/order-notifier";
 import { LiveOrders } from "@/components/live-orders";
 import { OrderCard } from "@/components/order-card";
 import { requireUser } from "@/lib/auth";
@@ -53,8 +52,6 @@ async function Orders({ searchParams }: Pick<PageProps<"/orders">, "searchParams
     <>
       {/* refreshes the page when an order changes; no badge needed */}
       <LiveOrders filter={`student_id=eq.${user.id}`} />
-
-      {active.length > 0 && <EnableNotifications />}
 
       {placed && (
         <p role="status" className="flex items-center gap-2 rounded-lg bg-green-50 p-3 text-sm text-green-800">

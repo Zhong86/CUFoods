@@ -200,13 +200,14 @@ export async function updateProfile(_prev: FormState, formData: FormData): Promi
 
   const fullName = field(formData, "full_name");
   const phone = field(formData, "phone");
+  const waNotify = formData.get("wa_notify") !== "false";
   const values = { full_name: fullName, phone };
   if (!fullName) return { values, error: "Nama tidak boleh kosong." };
 
   const supabase = await createClient();
   const { error } = await supabase
     .from("profiles")
-    .update({ full_name: fullName, phone: phone || null })
+    .update({ full_name: fullName, phone: phone || null, wa_notify: waNotify })
     .eq("id", user.id);
   if (error) return { values, error: error.message };
 

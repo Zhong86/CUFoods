@@ -1,7 +1,6 @@
 import type { MetadataRoute } from "next";
 
-// Lets phones install CU Foods to the home screen; on iPhone that is required for
-// push notifications.
+// Lets phones install CU Foods to the home screen.
 export default function manifest(): MetadataRoute.Manifest {
   return {
     name: "CU Foods",
