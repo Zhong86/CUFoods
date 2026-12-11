@@ -36,12 +36,12 @@ export const PROGRESS: OrderStatus[] = ["pending", "confirmed", "ready", "comple
 /** Pending orders must be accepted this long before their slot (expire_unaccepted_orders). */
 export const ACCEPT_BEFORE_MINUTES = 15;
 
-/** Unpaid pre-orders cancel themselves this long after they were placed (expire_unaccepted_orders). */
+/** Unpaid online orders cancel themselves this long after they were placed (expire_unaccepted_orders). */
 export const PAY_WITHIN_MINUTES = 30;
 
-/** A pre-order is paid before the shop can accept it (set_order_status). */
-export function awaitingPayment(order: Pick<Order, "is_pre_order" | "status" | "paid_at">) {
-  return order.is_pre_order && order.status === "pending" && order.paid_at === null;
+/** An online order (QRIS / transfer) is paid before the shop can accept it (set_order_status). */
+export function awaitingPayment(order: Pick<Order, "payment_method" | "status" | "paid_at">) {
+  return order.payment_method !== "cash" && order.status === "pending" && order.paid_at === null;
 }
 
 /**

@@ -35,10 +35,8 @@ export function studentMessage(e: OrderEvent, shop: string, where: string): Orde
       return {
         tone: "info",
         title: `Pesanan${no} diterima`,
-        body:
-          e.payment_method && e.payment_method !== "cash" && !e.paid_at
-            ? `${shop} sudah menerima pesananmu. Bayar sekarang dan unggah buktinya, lalu pesananmu disiapkan.`
-            : `${shop} sudah menerima pesananmu.`,
+        // online orders are accepted once paid, so there's nothing left to pay here
+        body: `${shop} sudah menerima pesananmu dan mulai menyiapkannya.`,
       };
     case "preparing":
       return { tone: "info", title: `Pesanan${no} sedang disiapkan`, body: `${shop} mulai memasak.` };
@@ -64,7 +62,7 @@ export function studentMessage(e: OrderEvent, shop: string, where: string): Orde
           e.cancel_reason === "not_accepted"
             ? `${shop} tidak menerima pesanan tepat waktu.`
             : e.cancel_reason === "not_paid"
-              ? "Pre-order belum dibayar dalam 30 menit."
+              ? "Pesananmu belum dibayar dalam 30 menit."
               : `${shop} membatalkan pesananmu.`,
       };
     case "unclaimed":
@@ -92,7 +90,8 @@ export function justRejected(e: OrderEvent, now = Date.now()): boolean {
 
 const dayFormat = new Intl.DateTimeFormat("id-ID", { timeZone: TIME_ZONE, day: "numeric", month: "short" });
 
-// Tenant side. Kept as one object so the in-app alerts and WhatsApp use the same words.
+// Tenant side, kept to what the shop acts on: an order to accept, a new payment proof.
+// One object so the in-app alerts and WhatsApp use the same words.
 export const tenantMessages = {
   newOrder(orderNo: number, slotAt: string): OrderMessage {
     const at = new Date(slotAt);
@@ -104,29 +103,10 @@ export const tenantMessages = {
       body: `Untuk ${when}. Terima dalam 15 menit sebelum slot.`,
     };
   },
+  /** a proof sent again after the shop rejected the previous one */
   paid: (orderNo: number): OrderMessage => ({
     tone: "good",
-    title: `Bukti bayar masuk #${orderNo}`,
-    body: "Cek buktinya di Dasbor dan cocokkan dengan mutasi rekening/e-wallet.",
-  }),
-  received: (orderNo: number): OrderMessage => ({
-    tone: "good",
-    title: `Pesanan #${orderNo} sudah diterima`,
-    body: "Pelanggan mengonfirmasi pesanannya sampai.",
-  }),
-  issue: (orderNo: number): OrderMessage => ({
-    tone: "bad",
-    title: `Laporan untuk #${orderNo}`,
-    body: "Pelanggan melaporkan masalah. Cek di Dasbor.",
-  }),
-  studentCancelled: (orderNo: number): OrderMessage => ({
-    tone: "bad",
-    title: `Pesanan #${orderNo} dibatalkan`,
-    body: "Pelanggan membatalkan pesanannya. Slotnya kembali kosong.",
-  }),
-  autoCancelled: (orderNo: number): OrderMessage => ({
-    tone: "bad",
-    title: `Pesanan #${orderNo} batal otomatis`,
-    body: "Tidak diterima sebelum batas waktu.",
+    title: `Bukti bayar baru #${orderNo}`,
+    body: "Pelanggan mengirim bukti bayar baru. Cek di Dasbor dan cocokkan dengan mutasi rekening/e-wallet.",
   }),
 };

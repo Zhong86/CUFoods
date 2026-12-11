@@ -79,11 +79,8 @@ export function CheckoutForm({ loggedIn, hasPhone }: { loggedIn: boolean; hasPho
     now !== null &&
     (cart.slotMinutes < (earliestFreeTime(tenant, now) ?? Infinity) ||
       cart.slotMinutes >= timeToMinutes(tenant.close_time));
-  const payWhen = preOrder
-    ? "sekarang (sebelum tenant menerima)"
-    : "setelah tenant menerima pesananmu";
-  // a regular online order is accepted, then paid, then prepared
-  const preparedAfter = preOrder ? "" : " Pesanan disiapkan setelah kamu bayar.";
+  // QRIS / transfer is paid right after ordering; the shop accepts once it's paid
+  const payWhen = "sekarang (sebelum tenant menerima)";
   const total = cart.subtotal + deliveryFee;
   const poProblem = preOrder && now !== null ? poBlocker(cart.lines, poSold) : null;
   // what still blocks the order, shown on the button instead of just greying it out
@@ -116,9 +113,8 @@ export function CheckoutForm({ loggedIn, hasPhone }: { loggedIn: boolean; hasPho
         return;
       }
       cart.clear();
-      // online payments are made after the tenant accepts, a pre-order's right away;
-      // `pay` only changes the confirmation text
-      const pay = preOrder ? "&pay=now" : payment !== "cash" ? "&pay=1" : "";
+      // QRIS / transfer is paid right away; `pay` only changes the confirmation text
+      const pay = payment !== "cash" ? "&pay=now" : "";
       router.push(`/orders?placed=${result.orderId}${pay}`);
     });
   }
@@ -204,7 +200,7 @@ export function CheckoutForm({ loggedIn, hasPhone }: { loggedIn: boolean; hasPho
             onSelect={() => setPayment("qris")}
             Icon={QrCode}
             title="QRIS"
-            body={`Bayar lewat QR toko ${payWhen}, lalu unggah bukti bayar.${preparedAfter}`}
+            body={`Bayar lewat QR toko ${payWhen}, lalu unggah bukti bayar.`}
           />
         )}
         {acceptsTransfer && (
@@ -213,7 +209,7 @@ export function CheckoutForm({ loggedIn, hasPhone }: { loggedIn: boolean; hasPho
             onSelect={() => setPayment("transfer")}
             Icon={Landmark}
             title="Transfer bank"
-            body={`Transfer ke ${tenant.bank_name} ${payWhen}, lalu unggah bukti bayar.${preparedAfter}`}
+            body={`Transfer ke ${tenant.bank_name} ${payWhen}, lalu unggah bukti bayar.`}
           />
         )}
         {acceptsCash && (
@@ -230,10 +226,10 @@ export function CheckoutForm({ loggedIn, hasPhone }: { loggedIn: boolean; hasPho
             Pre-order dibayar online, tapi toko ini belum menambahkan QRIS atau rekening bank.
           </p>
         )}
-        {preOrder && payment && (
+        {payment && payment !== "cash" && (
           <p className="text-xs text-muted">
-            Pre-order dibayar dulu: bayar dalam 30 menit setelah memesan, atau pesanan batal
-            otomatis. Tenant menerima pesananmu setelah pembayaran masuk.
+            QRIS dan transfer dibayar dulu: bayar dalam 30 menit setelah memesan, atau pesanan
+            batal otomatis. Tenant menerima pesananmu setelah pembayaran masuk.
           </p>
         )}
       </section>

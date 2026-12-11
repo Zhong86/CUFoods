@@ -173,14 +173,12 @@ create temp table qris_order as
     null, null, 'qris') as id;
 select pg_temp.check('QRIS order placed, not yet paid',
   (select payment_method = 'qris' and paid_at is null from public.orders where id = (select id from qris_order)));
-select pg_temp.fails_with('no paying while the order is still pending',
-  format($$select public.submit_payment_proof(%L, %L)$$, (select id from qris_order), (select id from qris_order) || '/proof.jpg'),
-  'can''t be marked as paid');
 reset role;
 grant select on qris_order to authenticated;
 select pg_temp.act_as('bistro@cufoods.test');
 set role authenticated;
-select count(*) from (select public.set_order_status(id, 'confirmed') from qris_order) x \g /dev/null
+select pg_temp.fails_with('the shop cannot accept a QRIS order before it is paid',
+  format($$select public.set_order_status(%L, 'confirmed')$$, (select id from qris_order)), 'not paid yet');
 reset role;
 select pg_temp.act_as('andi@cufoods.test');
 set role authenticated;
@@ -188,8 +186,16 @@ select pg_temp.fails_with('a proof must sit in the order''s own folder',
   format($$select public.submit_payment_proof(%L, 'someone-else/proof.jpg')$$, (select id from qris_order)),
   'Invalid proof file');
 select count(*) from (select public.submit_payment_proof(id, id || '/proof.jpg') from qris_order) x \g /dev/null
-select pg_temp.check('student uploads proof for their QRIS order once accepted',
-  (select paid_at is not null and payment_proof_path = id || '/proof.jpg' from public.orders where id = (select id from qris_order)));
+select pg_temp.check('student pays their QRIS order first, while it waits for the shop',
+  (select paid_at is not null and status = 'pending' and payment_proof_path = id || '/proof.jpg'
+   from public.orders where id = (select id from qris_order)));
+reset role;
+select pg_temp.act_as('bistro@cufoods.test');
+set role authenticated;
+select count(*) from (select public.set_order_status(id, 'confirmed') from qris_order) x \g /dev/null
+reset role;
+select pg_temp.act_as('andi@cufoods.test');
+set role authenticated;
 select pg_temp.check('the student may store a proof for their own order',
   public.can_see_payment_proof((select id from qris_order) || '/proof.jpg', true));
 select pg_temp.fails_with('a cash order can''t be marked paid',
@@ -604,6 +610,35 @@ select pg_temp.fails_with('no cash order at a shop that doesn''t take cash',
             'pickup', now() + interval '1 day', 'cash')$$,
   'does not accept cash');
 update public.tenants set accepts_cash = true where slug = 'bake-shop';
+
+\echo '-- online orders are paid first'
+-- a transfer order (not a pre-order) waiting for the shop, not paid yet
+insert into public.orders (student_id, tenant_id, fulfillment, slot_at, payment_method)
+values ((select id from auth.users where email = 'sari@cufoods.test'), 'd0000000-0000-4000-8000-000000000003',
+        'pickup', now() + interval '3 hours', 'transfer')
+returning id as unpaid_order \gset
+select pg_temp.act_as('bake@cufoods.test');
+set role authenticated;
+select pg_temp.fails_with('the shop cannot accept an unpaid online order',
+  format($$select public.set_order_status(%L, 'confirmed')$$, :'unpaid_order'), 'not paid yet');
+reset role;
+select pg_temp.act_as('sari@cufoods.test');
+set role authenticated;
+select public.submit_payment_proof(:'unpaid_order', :'unpaid_order' || '/bukti.webp') \g /dev/null
+reset role;
+select pg_temp.act_as('bake@cufoods.test');
+set role authenticated;
+select public.set_order_status(:'unpaid_order', 'confirmed') \g /dev/null
+select pg_temp.check('once paid, the shop accepts it',
+  (select status = 'confirmed' from public.orders where id = :'unpaid_order'));
+reset role;
+insert into public.orders (student_id, tenant_id, fulfillment, slot_at, payment_method, created_at)
+values ((select id from auth.users where email = 'sari@cufoods.test'), 'd0000000-0000-4000-8000-000000000003',
+        'pickup', now() + interval '3 hours', 'qris', now() - interval '31 minutes')
+returning id as forgotten_order \gset
+select public.expire_unaccepted_orders() \g /dev/null
+select pg_temp.check('an unpaid online order cancels itself after 30 minutes',
+  (select status = 'cancelled' and cancel_reason = 'not_paid' from public.orders where id = :'forgotten_order'));
 
 \echo '-- online payment before preparing'
 -- an accepted transfer order, not paid yet

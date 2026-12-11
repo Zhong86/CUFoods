@@ -27,9 +27,10 @@ export interface AlertShop {
 interface ChangedOrder {
   id: string;
   order_no: number;
+  slot_at: string;
+  payment_method: string;
   paid_at: string | null;
-  received_at: string | null;
-  issue_reported_at: string | null;
+  payment_reject_count: number;
 }
 
 interface Toast {
@@ -106,6 +107,7 @@ export function TenantAlerts({ shop }: { shop: AlertShop }) {
     notify(message.title, message.body, withSound),
   );
 
+  // an order the shop can accept: a cash one when placed, an online one once paid
   const onNewOrder = useEffectEvent((row: { order_no: number; slot_at: string }) => {
     announce(tenantMessages.newOrder(row.order_no, row.slot_at), true);
     if (document.visibilityState !== "visible") {
@@ -114,15 +116,18 @@ export function TenantAlerts({ shop }: { shop: AlertShop }) {
     }
   });
 
-  // Things the student does to an existing order. An UPDATE only carries the new row, so
-  // a fresh timestamp marks what just happened; `seen` keeps each event to one alert.
+  // What the student does to an existing order that the shop acts on: paying (the order is
+  // then ready to accept, or it's a new proof after a rejected one). An UPDATE only
+  // carries the new row, so a fresh timestamp marks what just happened; `seen` keeps each
+  // event to one alert.
   const seen = useRef(new Set<string>());
   const onOrderChange = useEffectEvent((row: ChangedOrder) => {
     const fresh = (at: string | null) => at !== null && Date.now() - new Date(at).getTime() < 60_000;
     const once = (key: string) => !seen.current.has(key) && Boolean(seen.current.add(key));
-    if (fresh(row.paid_at) && once(`paid:${row.id}:${row.paid_at}`)) announce(tenantMessages.paid(row.order_no), true);
-    if (fresh(row.received_at) && once(`received:${row.id}`)) announce(tenantMessages.received(row.order_no), false);
-    if (fresh(row.issue_reported_at) && once(`issue:${row.id}`)) announce(tenantMessages.issue(row.order_no), true);
+    if (fresh(row.paid_at) && once(`paid:${row.id}:${row.paid_at}`)) {
+      if (row.payment_reject_count > 0) announce(tenantMessages.paid(row.order_no), true);
+      else onNewOrder(row);
+    }
   });
 
   // new orders and student actions for this shop (Realtime, RLS-checked)
@@ -134,7 +139,11 @@ export function TenantAlerts({ shop }: { shop: AlertShop }) {
       .on(
         "postgres_changes",
         { event: "INSERT", schema: "public", table: "orders", filter },
-        (payload) => onNewOrder(payload.new as { order_no: number; slot_at: string }),
+        (payload) => {
+          const row = payload.new as { order_no: number; slot_at: string; payment_method: string };
+          // an online order is announced once it's paid (see onOrderChange)
+          if (row.payment_method === "cash") onNewOrder(row);
+        },
       )
       .on(
         "postgres_changes",

@@ -21,7 +21,7 @@ interface OrderRow extends OrderEvent {
   total: number;
   notes: string | null;
   delivery_address: string | null;
-  issue_reported_at: string | null;
+  payment_reject_count?: number;
 }
 
 interface Hook {
@@ -47,7 +47,8 @@ function text(message: OrderMessage, link: string, details: string[] = []) {
  * Called by the database (private.notify_order_change, via pg_net) whenever an order
  * is placed or changes in a way someone should hear about. Tells the shop and the
  * student on WhatsApp, through our WA harness: the shop on its WhatsApp number (or the
- * owner's phone), the student on the phone in their account.
+ * owner's phone) only about orders to accept and re-sent payment proofs; the student
+ * on the phone in their account about their order's progress.
  */
 export async function POST(request: Request) {
   if (!secretMatches(request.headers.get("x-push-secret"))) {
@@ -81,10 +82,16 @@ export async function POST(request: Request) {
   const dashboard = `${site}/dashboard`;
   const orders = `${site}/orders`;
 
-  if (type === "INSERT") {
-    // what was ordered, so the shop can start without opening the site. Read fresh: the
-    // event was raised when the row was created, before place_order added the items and
-    // the total (pg_net only calls after the order is saved, so they're there now)
+  const online = order.payment_method !== "cash";
+  // The shop hears about an order once it can act on it: a cash order when it's placed, an
+  // online one (QRIS / transfer) when the student has paid. A proof sent again after the
+  // shop rejected one is the only other shop message.
+  const readyForShop =
+    type === "INSERT" ? !online : changed("paid_at") && !order.payment_reject_count;
+  if (readyForShop) {
+    // what was ordered, so the shop can start without opening the site. Read fresh: an
+    // INSERT event was raised before place_order added the items and the total (pg_net
+    // only calls after the order is saved, so they're there now)
     const [{ data: items }, { data: saved }, { data: student }] = await Promise.all([
       supabase
         .from("order_items")
@@ -97,6 +104,7 @@ export async function POST(request: Request) {
         : Promise.resolve({ data: null }),
     ]);
     const option = FULFILLMENT_OPTIONS.find((f) => f.value === order.fulfillment)?.label;
+    const payment = PAYMENT_LABEL[order.payment_method as PaymentMethod];
     toShop.push(
       text(
         tenantMessages.newOrder(order.order_no, order.slot_at),
@@ -104,33 +112,26 @@ export async function POST(request: Request) {
         [
           "",
           ...(items ?? []).map((i) => `${i.quantity}× ${i.name}`),
-          `Total ${formatPrice(saved?.total ?? order.total)} · ${PAYMENT_LABEL[order.payment_method as PaymentMethod]} · ${option}`,
+          `Total ${formatPrice(saved?.total ?? order.total)} · ${online ? `${payment}, sudah dibayar (cek bukti di Dasbor)` : payment} · ${option}`,
           ...(student?.full_name ? [`Pemesan: ${student.full_name}`] : []),
           ...(order.delivery_address ? [`Antar ke: ${order.delivery_address}`] : []),
           ...(order.notes ? [`Catatan: ${order.notes}`] : []),
         ],
       ),
     );
-  } else {
+  } else if (changed("paid_at")) {
+    toShop.push(text(tenantMessages.paid(order.order_no), dashboard));
+  }
+
+  if (type === "UPDATE") {
     if (old?.status !== order.status) {
       const message = studentMessage(order, shop.name, shop.location ?? shop.address ?? shop.name);
       if (message) toStudent = text(message, orders);
-      if (order.status === "cancelled" && order.cancel_reason === "student") {
-        toShop.push(text(tenantMessages.studentCancelled(order.order_no), dashboard));
-      }
-      if (order.status === "cancelled" && order.cancel_reason === "not_accepted") {
-        toShop.push(text(tenantMessages.autoCancelled(order.order_no), dashboard));
-      }
     }
-    if (changed("paid_at")) toShop.push(text(tenantMessages.paid(order.order_no), dashboard));
     // the shop rejected the proof: paid_at went back to null
     if (old?.paid_at && !order.paid_at && order.payment_rejected_at) {
       toStudent = text(paymentRejectedMessage(order, shop.name), orders);
     }
-    if (changed("received_at"))
-      toShop.push(text(tenantMessages.received(order.order_no), dashboard));
-    if (changed("issue_reported_at"))
-      toShop.push(text(tenantMessages.issue(order.order_no), dashboard));
   }
 
   // whoever switched WhatsApp alerts off gets no number, so nothing is sent to them

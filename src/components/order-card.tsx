@@ -67,8 +67,8 @@ export function OrderCard({
 
       {awaitingPayment(order) ? (
         <p className="rounded-lg bg-amber-50 p-2 text-xs text-amber-900">
-          Pre-order: bayar dan unggah bukti sebelum pukul {timeFormat.format(payDeadline(order))},
-          atau pesanan batal otomatis. Tenant menerima pesananmu setelah pembayaran masuk.
+          Bayar dan unggah bukti sebelum pukul {timeFormat.format(payDeadline(order))}, atau
+          pesanan batal otomatis. Tenant menerima pesananmu setelah pembayaran masuk.
         </p>
       ) : (
         order.status === "pending" && (
@@ -85,7 +85,7 @@ export function OrderCard({
       )}
       {order.cancel_reason === "not_paid" && (
         <p className="rounded-lg bg-red-50 p-2 text-xs text-red-700">
-          Dibatalkan otomatis karena pre-order belum dibayar dalam {PAY_WITHIN_MINUTES} menit.
+          Dibatalkan otomatis karena belum dibayar dalam {PAY_WITHIN_MINUTES} menit.
         </p>
       )}
       {order.status === "unclaimed" && (
@@ -215,16 +215,6 @@ function Payment({ order }: { order: StudentOrder }) {
     );
   }
   if (order.status === "cancelled") return null;
-  // a pending order may still be rejected or cancel itself: pay once it's accepted
-  // (a pre-order is paid first)
-  if (order.status === "pending" && !order.is_pre_order) {
-    return (
-      <p className="flex items-center gap-2 rounded-lg bg-surface p-2 text-sm text-muted">
-        <Icon className="size-4 shrink-0" /> {label} · bayar setelah tenant menerima pesananmu;
-        pesanan disiapkan setelah kamu bayar
-      </p>
-    );
-  }
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-amber-50 p-2 text-sm text-amber-900">
       {order.payment_rejected_at && (
@@ -236,9 +226,11 @@ function Payment({ order }: { order: StudentOrder }) {
       )}
       <span className="flex items-center gap-2">
         <Icon className="size-4 shrink-0" />
-        {order.is_pre_order || !isActive(order.status)
+        {!isActive(order.status)
           ? `${label} · belum ada bukti bayar`
-          : `Bayar sekarang (${label}): tenant mulai menyiapkan setelah bukti bayarmu masuk`}
+          : order.status === "pending"
+            ? `Bayar sekarang (${label}): tenant menerima pesananmu setelah bukti bayarmu masuk`
+            : `Bayar sekarang (${label}): tenant mulai menyiapkan setelah bukti bayarmu masuk`}
       </span>
       {pay(false) ?? (
         <span className="text-xs">Info pembayaran toko tidak tersedia, bayar langsung ke tenant.</span>

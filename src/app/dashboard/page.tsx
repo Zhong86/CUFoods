@@ -311,7 +311,7 @@ function ShopOrderCard({ order, showTime }: { order: ShopOrder; showTime?: boole
         <p className="text-xs text-muted">Batal otomatis: tidak diterima tepat waktu.</p>
       )}
       {order.cancel_reason === "not_paid" && (
-        <p className="text-xs text-muted">Batal otomatis: pre-order tidak dibayar.</p>
+        <p className="text-xs text-muted">Batal otomatis: tidak dibayar.</p>
       )}
       {order.received_at && <p className="text-xs text-green-700">✅ Pelanggan mengonfirmasi sudah diterima.</p>}
       {order.issue_reported_at && (
